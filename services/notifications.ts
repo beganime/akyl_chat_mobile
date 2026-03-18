@@ -45,9 +45,13 @@ export const notificationsService = {
   // Запрашиваем разрешение и получаем FCM токен
   registerForPushNotifications: async (): Promise<string | null> => {
     // На эмуляторе push-токены не работают
+    if (Platform.OS === 'web') {
+        console.log('[Push] Web — пропускаем');
+        return null;
+    }
     if (!Device.isDevice) {
-      console.log('[Push] Эмулятор — пропускаем регистрацию push');
-      return null;
+        console.log('[Push] Эмулятор — пропускаем');
+        return null;
     }
 
     // Проверяем текущий статус разрешения

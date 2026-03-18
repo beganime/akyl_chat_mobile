@@ -1,6 +1,5 @@
 import { useEffect, useRef, useCallback } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { AppState, AppStateStatus, Platform } from 'react-native';
 import { SECURE_TOKEN_KEY, getActiveWsBase } from '../services/api/client';
 import { WSNewMessage, WSMessageAck, WSSendMessage } from '../types';
 
@@ -13,8 +12,16 @@ interface Options {
   onDisconnected?: () => void;
 }
 
-// Задержки переподключения: 1с, 2с, 5с, 10с, 30с — потом держим 30с
 const BACKOFF_DELAYS = [1000, 2000, 5000, 10000, 30000];
+
+// Платформо-независимое получение токена
+async function getToken(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    return localStorage.getItem(SECURE_TOKEN_KEY);
+  }
+  const SecureStore = await import('expo-secure-store');
+  return SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+}
 
 export function useChatWebSocket(chatId: string, options: Options) {
   const wsRef = useRef<WebSocket | null>(null);
@@ -24,7 +31,6 @@ export function useChatWebSocket(chatId: string, options: Options) {
   const isManuallyClosedRef = useRef(false);
   const optionsRef = useRef(options);
 
-  // Всегда держим свежие колбэки без пересоздания соединения
   useEffect(() => {
     optionsRef.current = options;
   });
@@ -40,16 +46,18 @@ export function useChatWebSocket(chatId: string, options: Options) {
     if (!isMountedRef.current) return;
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
 
-    const token = await SecureStore.getItemAsync(SECURE_TOKEN_KEY);
+    const token = await getToken();
     if (!token) return;
 
-    // Закрываем старое соединение если есть
     if (wsRef.current) {
       wsRef.current.onclose = null;
       wsRef.current.close();
     }
 
-    const url = `${getActiveWsBase()}/ws/chat?token=${token}`;
+    const wsBase = getActiveWsBase();
+    const url = `${wsBase}/ws/chat?token=${token}`;
+    console.log(`[WS] Подключаемся: ${url}`);
+
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
@@ -64,26 +72,41 @@ export function useChatWebSocket(chatId: string, options: Options) {
       if (!isMountedRef.current) return;
       try {
         const data: IncomingEvent = JSON.parse(event.data);
+        console.log('[WS] Получено:', data.action);
 
         if (data.action === 'new_message') {
-          optionsRef.current.onNewMessage?.(data as WSNewMessage);
+          // Сервер отдаёт плоский объект, а не { message: ... }
+          // Нормализуем под наш тип
+          const normalized: WSNewMessage = {
+            action: 'new_message',
+            message: {
+              id: data.message_id ?? data.message?.id ?? '',
+              chat_id: data.chat_id ?? data.message?.chat_id ?? chatId,
+              sender_id: data.sender_id ?? data.message?.sender_id ?? '',
+              text: data.text ?? data.message?.text,
+              content: data.text ?? data.message?.text,
+              created_at: data.created_at ?? data.message?.created_at ?? '',
+              status: 'delivered' as const,
+              attachment: data.attachment ?? data.message?.attachment,
+            },
+          };
+          optionsRef.current.onNewMessage?.(normalized);
         } else if (data.action === 'message_ack') {
           optionsRef.current.onMessageAck?.(data as WSMessageAck);
         }
       } catch (e) {
-        console.warn('[WS] Не удалось распарсить сообщение:', event.data);
+        console.warn('[WS] Не удалось распарсить:', event.data);
       }
     };
 
     ws.onerror = (e) => {
-      console.warn('[WS] Ошибка:', e);
+      console.warn('[WS] Ошибка соединения');
     };
 
     ws.onclose = (event) => {
       if (!isMountedRef.current) return;
       if (isManuallyClosedRef.current) return;
-
-      console.log(`[WS] Соединение закрыто (code: ${event.code}). Переподключение...`);
+      console.log(`[WS] Закрыто (code: ${event.code}). Переподключение...`);
       optionsRef.current.onDisconnected?.();
       scheduleReconnect();
     };
@@ -93,9 +116,7 @@ export function useChatWebSocket(chatId: string, options: Options) {
     clearReconnectTimer();
     const attempt = reconnectAttemptRef.current;
     const delay = BACKOFF_DELAYS[Math.min(attempt, BACKOFF_DELAYS.length - 1)];
-
     console.log(`[WS] Попытка ${attempt + 1}, задержка ${delay}ms`);
-
     reconnectTimerRef.current = setTimeout(() => {
       if (!isMountedRef.current || isManuallyClosedRef.current) return;
       reconnectAttemptRef.current += 1;
@@ -103,29 +124,24 @@ export function useChatWebSocket(chatId: string, options: Options) {
     }, delay);
   }, [connect]);
 
-  // Отправка сообщения через сокет
   const sendMessage = useCallback((payload: WSSendMessage) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(payload));
       return true;
     }
-    console.warn('[WS] Сокет не подключён, сообщение не отправлено');
+    console.warn('[WS] Сокет не подключён — сообщение не отправлено');
     return false;
   }, []);
 
-  // Проверка состояния соединения
   const isConnected = useCallback(() => {
     return wsRef.current?.readyState === WebSocket.OPEN;
   }, []);
-
-  // ─── Жизненный цикл ───────────────────────────────────────────
 
   useEffect(() => {
     isMountedRef.current = true;
     isManuallyClosedRef.current = false;
     connect();
 
-    // Переподключаемся когда приложение выходит из фона
     const handleAppState = (nextState: AppStateStatus) => {
       if (nextState === 'active') {
         if (wsRef.current?.readyState !== WebSocket.OPEN) {

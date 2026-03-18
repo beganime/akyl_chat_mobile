@@ -166,16 +166,16 @@ export default function ChatScreen({ route }: Props) {
   }, [chatId, isLoadingMore, hasMore, prependMessages]);
 
   // ─── Отправка текста ──────────────────────────────────────────
-  const handleSendText = useCallback(
+    // В app/main/ChatScreen.tsx замени handleSendText:
+    const handleSendText = useCallback(
     async (textValue: string) => {
-      if (!user) return;
+        if (!user) return;
 
-      const localId = generateUUID();
-      const now = new Date().toISOString();
+        const localId = generateUUID();
+        const now = new Date().toISOString();
 
-      // id оптимистичного сообщения — строка-заглушка
-      const optimistic: Message = {
-        id: `${OPTIMISTIC_ID}_${localId}`,   // string, не -1
+        const optimistic: Message = {
+        id: `__optimistic__${localId}`,
         local_id: localId,
         chat_id: chatId,
         sender_id: user.id,
@@ -184,43 +184,29 @@ export default function ChatScreen({ route }: Props) {
         created_at: now,
         status: 'sending',
         sender: user,
-      };
-      addMessage(chatId, optimistic);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+        };
+        addMessage(chatId, optimistic);
+        setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
 
-      // WSSendMessage использует text (не content)
-      const wsPayload: WSSendMessage = {
+        const wsPayload: WSSendMessage = {
         action: 'send_message',
         local_id: localId,
         chat_id: chatId,
         text: textValue,
-      };
+        };
 
-      const sentViaWS = sendMessage(wsPayload);
+        const sentViaWS = sendMessage(wsPayload);
 
-      if (!sentViaWS) {
-        // Fallback на HTTP
-        try {
-          const sent = await messagesApi.sendMessage(chatId, { text: textValue });
-          updateMessage(chatId, localId, {
-            id: sent.id,
-            created_at: sent.created_at,
-            status: 'sent',
-          });
-          try {
-            localDb.saveMessage({
-              ...optimistic,
-              id: sent.id,
-              status: 'sent',
-            });
-          } catch {}
-        } catch {
-          updateMessage(chatId, localId, { status: 'failed' });
+        if (!sentViaWS) {
+        // WS не подключён — помечаем как failed, не пробуем HTTP
+        // (сервер не поддерживает HTTP отправку)
+        setTimeout(() => {
+            updateMessage(chatId, localId, { status: 'failed' });
+        }, 3000); // Даём 3 секунды на переподключение
         }
-      }
     },
     [chatId, user, sendMessage, addMessage, updateMessage]
-  );
+    );
 
   // ─── Отправка вложения ────────────────────────────────────────
   const handleSendAttachment = useCallback(

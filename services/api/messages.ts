@@ -1,16 +1,8 @@
 import apiClient from './client';
 import { Message } from '../../types';
 
-export interface SendMessagePayload {
-  text?: string;
-  attachment?: {
-    type: 'image' | 'video' | 'file';
-    url: string;
-    filename?: string;
-  };
-}
-
 export const messagesApi = {
+  // GET /chats/{chat_id}/messages — это есть на сервере
   getMessages: async (
     chatId: string,
     skip = 0,
@@ -26,17 +18,12 @@ export const messagesApi = {
     }));
   },
 
+  // HTTP отправки нет на сервере — только через WS
+  // Этот метод оставляем как заглушку чтобы не ломать импорты
   sendMessage: async (
-    chatId: string,
-    payload: SendMessagePayload
+    _chatId: string,
+    _payload: { text?: string; attachment?: any }
   ): Promise<Message> => {
-    const response = await apiClient.post<Message>(
-      `/chats/${chatId}/messages`,
-      payload
-    );
-    return {
-      ...response.data,
-      content: response.data.text ?? response.data.content,
-    };
+    throw new Error('HTTP отправка не поддерживается — используй WebSocket');
   },
 };
