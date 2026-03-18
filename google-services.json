@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "541348374342",
+    "project_id": "akylchat",
+    "storage_bucket": "akylchat.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:541348374342:android:f3844bf17e34a08c1ba747",
+        "android_client_info": {
+          "package_name": "com.akylchat.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAtGTQi-eOxvG3_Y2RlzybtQK3NpTMAC6o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
