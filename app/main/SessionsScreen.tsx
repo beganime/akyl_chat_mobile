@@ -5,7 +5,8 @@ import {
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '../../services/api/client';
-import { colors } from '../../constants/theme';
+import { colors, radius } from '../../constants/theme';
+import { DeviceIcon, LocationIcon, GlobeIcon, CheckCircleIcon } from '../../components/common/Icons';
 
 interface Device {
   id: string;
@@ -53,41 +54,55 @@ export default function SessionsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderItem={({ item }) => (
-          <View style={styles.card}>
+          <View style={[styles.card, item.is_active && styles.cardActive]}>
             <View style={styles.cardLeft}>
               <View style={[
-                styles.activeIndicator,
-                { backgroundColor: item.is_active ? colors.success : colors.textMuted }
-              ]} />
-              <View style={styles.deviceIconWrap}>
-                <Text style={styles.deviceEmoji}>📱</Text>
+                styles.deviceIconWrap,
+                item.is_active && styles.deviceIconWrapActive,
+              ]}>
+                <DeviceIcon size={22} color={item.is_active ? colors.primary : colors.textMuted} />
               </View>
             </View>
+
             <View style={styles.info}>
-              <Text style={styles.deviceName}>{item.device_name}</Text>
+              <View style={styles.nameRow}>
+                <Text style={styles.deviceName}>{item.device_name}</Text>
+                {item.is_active && (
+                  <View style={styles.activeBadge}>
+                    <CheckCircleIcon size={12} color={colors.success} />
+                    <Text style={styles.activeBadgeText}>Активен</Text>
+                  </View>
+                )}
+              </View>
+
               {item.location && (
-                <Text style={styles.location}>📍 {item.location}</Text>
+                <View style={styles.infoRow}>
+                  <LocationIcon size={12} color={colors.textMuted} />
+                  <Text style={styles.infoText}>{item.location}</Text>
+                </View>
               )}
+
               {item.ip_address && (
-                <Text style={styles.ip}>🌐 {item.ip_address}</Text>
+                <View style={styles.infoRow}>
+                  <GlobeIcon size={12} color={colors.textMuted} />
+                  <Text style={styles.infoText}>{item.ip_address}</Text>
+                </View>
               )}
+
               <Text style={styles.date}>
                 {new Date(item.created_at).toLocaleDateString('ru-RU', {
                   day: '2-digit', month: 'long', year: 'numeric',
                 })}
               </Text>
             </View>
-            {item.is_active && (
-              <View style={styles.activeBadge}>
-                <Text style={styles.activeBadgeText}>Активен</Text>
-              </View>
-            )}
           </View>
         )}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📱</Text>
+            <View style={styles.emptyIconWrap}>
+              <DeviceIcon size={32} color={colors.textMuted} />
+            </View>
             <Text style={styles.emptyText}>Нет активных сеансов</Text>
           </View>
         }
@@ -105,42 +120,58 @@ const styles = StyleSheet.create({
   list: { padding: 16 },
   card: {
     backgroundColor: colors.bgCard,
-    borderRadius: 16, padding: 16,
-    flexDirection: 'row', alignItems: 'center',
+    borderRadius: radius.lg, padding: 16,
+    flexDirection: 'row', alignItems: 'flex-start',
     borderWidth: 1, borderColor: colors.border,
   },
-  cardLeft: { alignItems: 'center', marginRight: 14 },
-  activeIndicator: {
-    width: 8, height: 8, borderRadius: 4,
-    marginBottom: 6,
+  cardActive: {
+    borderColor: 'rgba(52, 217, 123, 0.25)',
+    backgroundColor: 'rgba(52, 217, 123, 0.04)',
   },
+  cardLeft: { marginRight: 14 },
   deviceIconWrap: {
-    width: 44, height: 44, borderRadius: 12,
+    width: 48, height: 48, borderRadius: 14,
     backgroundColor: colors.bgInput,
     alignItems: 'center', justifyContent: 'center',
   },
-  deviceEmoji: { fontSize: 22 },
+  deviceIconWrapActive: {
+    backgroundColor: 'rgba(253,122,34,0.12)',
+  },
   info: { flex: 1 },
+  nameRow: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', marginBottom: 6,
+  },
   deviceName: {
     fontSize: 16, fontWeight: '600',
-    color: colors.textPrimary, marginBottom: 4,
+    color: colors.textPrimary, flex: 1,
   },
-  location: { fontSize: 13, color: colors.textSecondary, marginBottom: 2 },
-  ip: { fontSize: 12, color: colors.textMuted, marginBottom: 2 },
-  date: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   activeBadge: {
-    backgroundColor: 'rgba(46,204,113,0.15)',
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.successSubtle,
     borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4,
-    borderWidth: 1, borderColor: colors.success,
+    borderWidth: 1, borderColor: 'rgba(52,217,123,0.3)',
   },
-  activeBadgeText: { color: colors.success, fontSize: 12, fontWeight: '600' },
+  activeBadgeText: { color: colors.success, fontSize: 11, fontWeight: '600' },
+
+  infoRow: {
+    flexDirection: 'row', alignItems: 'center',
+    gap: 5, marginBottom: 3,
+  },
+  infoText: { fontSize: 12, color: colors.textMuted },
+  date: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
+
   errorText: { color: colors.error, fontSize: 16, marginBottom: 12 },
   retryBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8,
   },
   retryText: { color: '#fff', fontWeight: '600' },
-  empty: { alignItems: 'center', paddingTop: 80 },
-  emptyIcon: { fontSize: 48, marginBottom: 16 },
+  empty: { alignItems: 'center', paddingTop: 80, gap: 12 },
+  emptyIconWrap: {
+    width: 72, height: 72, borderRadius: 20,
+    backgroundColor: colors.bgCard,
+    alignItems: 'center', justifyContent: 'center',
+  },
   emptyText: { color: colors.textMuted, fontSize: 16 },
 });

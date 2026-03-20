@@ -5,14 +5,12 @@ import { useAuthStore } from '../store/authStore';
 import { notificationsService } from '../services/notifications';
 import AuthStack from './AuthStack';
 import MainStack from './MainStack';
+import { colors } from '../constants/theme';
 
 function MainApp() {
-  // Регистрируем push при каждом запуске MainApp
-  // (на случай если токен обновился)
   useEffect(() => {
     notificationsService.setupPushNotifications();
 
-    // Сбрасываем бейдж когда приложение в фокусе
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         notificationsService.clearBadge();
@@ -34,14 +32,37 @@ export default function RootNavigator() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#4a90e2" />
+      <View style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: colors.bg,
+      }}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      theme={{
+        dark: true,
+        colors: {
+          primary: colors.primary,
+          background: colors.bg,
+          card: colors.bgCardSolid,
+          text: colors.textPrimary,
+          border: colors.border,
+          notification: colors.primary,
+        },
+        fonts: {
+          regular: { fontFamily: 'System', fontWeight: '400' },
+          medium: { fontFamily: 'System', fontWeight: '500' },
+          bold: { fontFamily: 'System', fontWeight: '700' },
+          heavy: { fontFamily: 'System', fontWeight: '800' },
+        },
+      }}
+    >
       {isAuthenticated ? <MainApp /> : <AuthStack />}
     </NavigationContainer>
   );

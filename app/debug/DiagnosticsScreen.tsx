@@ -5,12 +5,19 @@ import {
 } from 'react-native';
 import { SERVERS } from '../../config/servers';
 import { authApi } from '../../services/api/auth';
-import { colors } from '../../constants/theme';
+import { colors, radius } from '../../constants/theme';
+import { ServerIcon, CheckCircleIcon, WarningIcon, InfoIcon, GlobeIcon } from '../../components/common/Icons';
 
 interface LogEntry {
   time: string;
   type: 'info' | 'success' | 'error';
   message: string;
+}
+
+function LogIcon({ type }: { type: LogEntry['type'] }) {
+  if (type === 'success') return <CheckCircleIcon size={14} color={colors.success} />;
+  if (type === 'error') return <WarningIcon size={14} color={colors.error} />;
+  return <InfoIcon size={14} color={colors.info} />;
 }
 
 export default function DiagnosticsScreen() {
@@ -37,31 +44,31 @@ export default function DiagnosticsScreen() {
         const res = await fetch(healthUrl, { signal: controller.signal });
         clearTimeout(timer);
         if (res.ok) {
-          addLog(`✅ ${server.name} доступен (${res.status})`, 'success');
+          addLog(`${server.name} доступен (${res.status})`, 'success');
         } else {
-          addLog(`⚠️ ${server.name} вернул ${res.status}`, 'error');
+          addLog(`${server.name} вернул ${res.status}`, 'error');
         }
       } catch (e: any) {
-        addLog(`❌ ${server.name} недоступен: ${e?.message ?? 'timeout'}`, 'error');
+        addLog(`${server.name} недоступен: ${e?.message ?? 'timeout'}`, 'error');
       }
     }
 
     addLog('Проверяем /auth/login/access-token...', 'info');
     try {
       await authApi.login({ username: '__test__', password: '__test__' });
-      addLog('✅ Login endpoint отвечает', 'success');
+      addLog('Login endpoint отвечает', 'success');
     } catch (e: any) {
       const status = e?.response?.status;
       if (status === 401 || status === 422 || status === 400) {
-        addLog(`✅ Login работает (${status} — ожидаемо)`, 'success');
+        addLog(`Login работает (${status} — ожидаемо)`, 'success');
       } else if (!status) {
-        addLog(`❌ Нет ответа: ${e?.message}`, 'error');
+        addLog(`Нет ответа: ${e?.message}`, 'error');
       } else {
-        addLog(`⚠️ Login вернул ${status}`, 'error');
+        addLog(`Login вернул ${status}`, 'error');
       }
     }
 
-    addLog('Диагностика завершена ✓', 'success');
+    addLog('Диагностика завершена', 'success');
     setIsRunning(false);
   };
 
@@ -75,11 +82,17 @@ export default function DiagnosticsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>🔧 Диагностика серверов</Text>
+      <View style={styles.header}>
+        <ServerIcon size={20} color={colors.primary} />
+        <Text style={styles.title}>Диагностика серверов</Text>
+      </View>
 
       <View style={styles.serversCard}>
         {SERVERS.map((s) => (
           <View key={s.name} style={styles.serverRow}>
+            <View style={styles.serverIconWrap}>
+              <GlobeIcon size={14} color={colors.primary} />
+            </View>
             <View style={styles.serverBadge}>
               <Text style={styles.serverBadgeText}>{s.name}</Text>
             </View>
@@ -95,8 +108,8 @@ export default function DiagnosticsScreen() {
           disabled={isRunning}
         >
           {isRunning
-            ? <ActivityIndicator color="#fff" />
-            : <Text style={styles.btnText}>▶ Запустить проверку</Text>
+            ? <ActivityIndicator color="#fff" size="small" />
+            : <Text style={styles.btnText}>Запустить проверку</Text>
           }
         </TouchableOpacity>
 
@@ -105,12 +118,13 @@ export default function DiagnosticsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.logContainer}>
+      <ScrollView style={styles.logContainer} showsVerticalScrollIndicator={false}>
         {logs.length === 0 && (
           <Text style={styles.emptyLog}>Нажмите «Запустить проверку»</Text>
         )}
         {logs.map((log, idx) => (
           <View key={idx} style={styles.logRow}>
+            <LogIcon type={log.type} />
             <Text style={styles.logTime}>{log.time}</Text>
             <Text style={[styles.logMsg, { color: getLogColor(log.type) }]}>
               {log.message}
@@ -124,38 +138,45 @@ export default function DiagnosticsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg, padding: 16 },
+  header: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    marginBottom: 16,
+  },
   title: {
-    fontSize: 20, fontWeight: '700',
-    color: colors.textPrimary, marginBottom: 16,
+    fontSize: 20, fontWeight: '700', color: colors.textPrimary,
   },
   serversCard: {
     backgroundColor: colors.bgCard,
-    borderRadius: 14, padding: 14,
-    marginBottom: 14, borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radius.lg, padding: 14,
+    marginBottom: 14, borderWidth: 1, borderColor: colors.border,
   },
   serverRow: {
-    flexDirection: 'row', alignItems: 'center', marginBottom: 8,
+    flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8,
+  },
+  serverIconWrap: {
+    width: 24, height: 24, borderRadius: 6,
+    backgroundColor: colors.primarySubtle,
+    alignItems: 'center', justifyContent: 'center',
   },
   serverBadge: {
     backgroundColor: colors.primary,
     borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3,
-    marginRight: 10,
   },
   serverBadgeText: { color: '#fff', fontWeight: '700', fontSize: 12 },
-  serverUrl: { color: colors.textSecondary, fontSize: 13, flex: 1 },
+  serverUrl: { color: colors.textSecondary, fontSize: 12, flex: 1 },
 
   btnRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
   btn: {
     flex: 1, backgroundColor: colors.primary,
-    borderRadius: 12, paddingVertical: 14,
-    alignItems: 'center',
+    borderRadius: radius.md, paddingVertical: 14,
+    alignItems: 'center', flexDirection: 'row',
+    justifyContent: 'center', gap: 8,
   },
   btnDisabled: { opacity: 0.6 },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   clearBtn: {
     backgroundColor: colors.bgCard,
-    borderRadius: 12, paddingVertical: 14,
+    borderRadius: radius.md, paddingVertical: 14,
     paddingHorizontal: 16, alignItems: 'center',
     borderWidth: 1, borderColor: colors.border,
   },
@@ -163,13 +184,16 @@ const styles = StyleSheet.create({
 
   logContainer: {
     flex: 1, backgroundColor: colors.bgCard,
-    borderRadius: 12, padding: 12,
+    borderRadius: radius.md, padding: 12,
     borderWidth: 1, borderColor: colors.border,
   },
   emptyLog: {
     color: colors.textMuted, textAlign: 'center', marginTop: 20, fontSize: 14,
   },
-  logRow: { marginBottom: 6, flexDirection: 'row', flexWrap: 'wrap' },
-  logTime: { color: colors.textMuted, fontSize: 11, marginRight: 8, marginTop: 1 },
+  logRow: {
+    marginBottom: 6, flexDirection: 'row',
+    alignItems: 'flex-start', gap: 6, flexWrap: 'wrap',
+  },
+  logTime: { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   logMsg: { fontSize: 12, flex: 1, flexWrap: 'wrap' },
 });

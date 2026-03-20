@@ -14,7 +14,10 @@ import { formatLastSeen } from '../../utils/time';
 import apiClient from '../../services/api/client';
 import { showApiError } from '../../utils/errorHandler';
 import { toast } from '../../services/toast';
-import { colors } from '../../constants/theme';
+import { colors, radius, spacing } from '../../constants/theme';
+import {
+  EditIcon, DeviceIcon, LogoutIcon, ChevronRightIcon,
+} from '../../components/common/Icons';
 
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'Profile'>;
@@ -65,7 +68,7 @@ export default function ProfileScreen({ navigation }: Props) {
   const handleLogout = () => {
     Alert.alert(
       'Выйти из аккаунта',
-      'Вы уверены?',
+      'Вы уверены? Вам нужно будет войти снова.',
       [
         { text: 'Отмена', style: 'cancel' },
         { text: 'Выйти', style: 'destructive', onPress: logout },
@@ -84,13 +87,16 @@ export default function ProfileScreen({ navigation }: Props) {
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Аватар */}
+        {/* Avatar section */}
         <View style={styles.avatarSection}>
+          <View style={styles.avatarGlow} />
           <TouchableOpacity
             onPress={handleChangeAvatar}
             disabled={isUploadingAvatar}
             style={styles.avatarWrap}
+            activeOpacity={0.8}
           >
             {isUploadingAvatar ? (
               <View style={styles.avatarLoading}>
@@ -100,80 +106,106 @@ export default function ProfileScreen({ navigation }: Props) {
               <Avatar uri={user.avatar_url} name={user.name} size={96} />
             )}
             <View style={styles.avatarBadge}>
-              <Text style={styles.avatarBadgeText}>✏️</Text>
+              <EditIcon size={12} color={colors.primary} />
             </View>
           </TouchableOpacity>
 
           <Text style={styles.userName}>{user.name}</Text>
           <Text style={styles.userHandle}>@{user.username}</Text>
-          <Text style={styles.onlineStatus}>
-            {user.is_online ? '🟢 В сети' : `⚫ ${formatLastSeen(user.last_seen)}`}
-          </Text>
-        </View>
-
-        {/* Карточка имени */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>ИМЯ</Text>
-          {isEditing ? (
-            <View style={styles.editRow}>
-              <TextInput
-                style={styles.editInput}
-                value={name}
-                onChangeText={setName}
-                autoFocus
-                maxLength={60}
-                placeholderTextColor={colors.textMuted}
-                selectionColor={colors.primary}
-              />
-              <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={handleSaveName}
-                disabled={isSaving}
-              >
-                {isSaving
-                  ? <ActivityIndicator size="small" color="#fff" />
-                  : <Text style={styles.saveBtnText}>Сохранить</Text>
-                }
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.fieldRow}
-              onPress={() => { setName(user.name); setIsEditing(true); }}
-            >
-              <Text style={styles.fieldValue}>{user.name}</Text>
-              <Text style={styles.editIcon}>✏️</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Карточка логина */}
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>ИМЯ ПОЛЬЗОВАТЕЛЯ</Text>
-          <View style={styles.fieldRow}>
-            <Text style={styles.fieldValue}>@{user.username}</Text>
+          <View style={styles.onlineRow}>
+            <View style={[
+              styles.onlineDot,
+              { backgroundColor: user.is_online ? colors.online : colors.offline },
+            ]} />
+            <Text style={styles.onlineStatus}>
+              {user.is_online ? 'В сети' : formatLastSeen(user.last_seen)}
+            </Text>
           </View>
         </View>
 
-        {/* Действия */}
-        <View style={styles.actionsSection}>
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={() => navigation.navigate('Sessions')}
-          >
-            <View style={styles.actionIconWrap}>
-              <Text style={styles.actionEmoji}>📱</Text>
+        {/* Name card */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>ОСНОВНАЯ ИНФОРМАЦИЯ</Text>
+          <View style={styles.card}>
+            <View style={styles.fieldRow}>
+              <View style={styles.fieldLeft}>
+                <Text style={styles.fieldKey}>Имя</Text>
+                {isEditing ? (
+                  <View style={styles.editRow}>
+                    <TextInput
+                      style={styles.editInput}
+                      value={name}
+                      onChangeText={setName}
+                      autoFocus
+                      maxLength={60}
+                      placeholderTextColor={colors.textMuted}
+                      selectionColor={colors.primary}
+                    />
+                    <TouchableOpacity
+                      style={styles.saveBtn}
+                      onPress={handleSaveName}
+                      disabled={isSaving}
+                    >
+                      {isSaving
+                        ? <ActivityIndicator size="small" color="#fff" />
+                        : <Text style={styles.saveBtnText}>Сохранить</Text>
+                      }
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <Text style={styles.fieldValue}>{user.name}</Text>
+                )}
+              </View>
+              {!isEditing && (
+                <TouchableOpacity
+                  style={styles.editIconBtn}
+                  onPress={() => { setName(user.name); setIsEditing(true); }}
+                >
+                  <EditIcon size={16} color={colors.primary} />
+                </TouchableOpacity>
+              )}
             </View>
-            <Text style={styles.actionText}>Активные сеансы</Text>
-            <Text style={styles.actionArrow}>›</Text>
-          </TouchableOpacity>
+
+            <View style={styles.divider} />
+
+            <View style={styles.fieldRow}>
+              <View style={styles.fieldLeft}>
+                <Text style={styles.fieldKey}>Логин</Text>
+                <Text style={styles.fieldValue}>@{user.username}</Text>
+              </View>
+            </View>
+          </View>
         </View>
 
-        {/* Кнопка выхода */}
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Text style={styles.logoutText}>🚪 Выйти из аккаунта</Text>
-        </TouchableOpacity>
+        {/* Actions */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>НАСТРОЙКИ</Text>
+          <View style={styles.card}>
+            <TouchableOpacity
+              style={styles.actionRow}
+              onPress={() => navigation.navigate('Sessions')}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.actionIcon, { backgroundColor: 'rgba(253,122,34,0.12)' }]}>
+                <DeviceIcon size={18} color={colors.primary} />
+              </View>
+              <Text style={styles.actionText}>Активные сеансы</Text>
+              <ChevronRightIcon size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        </View>
 
+        {/* Logout */}
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogout}
+            activeOpacity={0.8}
+          >
+            <LogoutIcon size={18} color={colors.error} />
+            <Text style={styles.logoutText}>Выйти из аккаунта</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -188,7 +220,14 @@ const styles = StyleSheet.create({
     paddingVertical: 36,
     paddingHorizontal: 16,
   },
-  avatarWrap: { position: 'relative', marginBottom: 16 },
+  avatarGlow: {
+    position: 'absolute',
+    width: 160, height: 160,
+    borderRadius: 80,
+    backgroundColor: 'rgba(253,122,34,0.08)',
+    top: 20,
+  },
+  avatarWrap: { position: 'relative', marginBottom: 14 },
   avatarLoading: {
     width: 96, height: 96, borderRadius: 48,
     backgroundColor: colors.primary,
@@ -196,77 +235,94 @@ const styles = StyleSheet.create({
   },
   avatarBadge: {
     position: 'absolute', bottom: 0, right: 0,
-    backgroundColor: colors.bgCard,
-    borderRadius: 14, width: 28, height: 28,
+    backgroundColor: colors.bgCardSolid,
+    borderRadius: 12, width: 28, height: 28,
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: colors.bg,
   },
-  avatarBadgeText: { fontSize: 14 },
   userName: {
     fontSize: 22, fontWeight: '700',
-    color: colors.textPrimary, marginBottom: 4,
+    color: colors.textPrimary, marginBottom: 4, letterSpacing: -0.3,
   },
   userHandle: {
-    fontSize: 15, color: colors.primary,
-    marginBottom: 8,
+    fontSize: 15, color: colors.primary, marginBottom: 10,
   },
-  onlineStatus: { fontSize: 14, color: colors.textMuted },
+  onlineRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+  },
+  onlineDot: {
+    width: 8, height: 8, borderRadius: 4,
+  },
+  onlineStatus: { fontSize: 13, color: colors.textMuted },
 
+  section: { marginHorizontal: 16, marginBottom: 12 },
+  sectionLabel: {
+    fontSize: 11, color: colors.textMuted,
+    fontWeight: '600', letterSpacing: 0.8,
+    marginBottom: 8, marginLeft: 4,
+  },
   card: {
     backgroundColor: colors.bgCard,
-    marginHorizontal: 16, marginBottom: 12,
-    borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
-    borderWidth: 1, borderColor: colors.border,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
   },
-  cardLabel: {
-    fontSize: 11, color: colors.textMuted,
-    marginBottom: 8, fontWeight: '600',
-    letterSpacing: 0.8,
+  divider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.separator,
+    marginHorizontal: 16,
   },
   fieldRow: {
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 14,
   },
-  fieldValue: { fontSize: 16, color: colors.textPrimary, flex: 1 },
-  editIcon: { fontSize: 16 },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fieldLeft: { flex: 1 },
+  fieldKey: {
+    fontSize: 12, color: colors.textMuted,
+    marginBottom: 3, fontWeight: '500',
+  },
+  fieldValue: {
+    fontSize: 16, color: colors.textPrimary, fontWeight: '500',
+  },
+  editIconBtn: { padding: 6 },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
   editInput: {
     flex: 1, fontSize: 16, color: colors.textPrimary,
     borderBottomWidth: 1, borderBottomColor: colors.primary,
-    paddingBottom: 4, paddingTop: 2,
+    paddingBottom: 2,
   },
   saveBtn: {
     backgroundColor: colors.primary, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 8,
   },
-  saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  saveBtnText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 
-  actionsSection: {
-    backgroundColor: colors.bgCard,
-    marginHorizontal: 16, marginBottom: 12,
-    borderRadius: 14, overflow: 'hidden',
-    borderWidth: 1, borderColor: colors.border,
-  },
-  actionBtn: {
+  actionRow: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 16,
+    paddingHorizontal: 16, paddingVertical: 14, gap: 14,
   },
-  actionIconWrap: {
+  actionIcon: {
     width: 36, height: 36, borderRadius: 10,
-    backgroundColor: colors.bgInput,
     alignItems: 'center', justifyContent: 'center',
-    marginRight: 14,
   },
-  actionEmoji: { fontSize: 18 },
-  actionText: { flex: 1, fontSize: 16, color: colors.textPrimary },
-  actionArrow: { fontSize: 22, color: colors.textMuted },
+  actionText: {
+    flex: 1, fontSize: 16, color: colors.textPrimary, fontWeight: '500',
+  },
 
   logoutBtn: {
-    marginHorizontal: 16, marginTop: 8,
-    backgroundColor: colors.bgCard,
-    borderRadius: 14, paddingVertical: 16,
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1, borderColor: '#3a1a1a',
+    justifyContent: 'center',
+    gap: 10,
+    backgroundColor: colors.bgCard,
+    borderRadius: radius.lg,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 94, 107, 0.2)',
   },
-  logoutText: { color: colors.error, fontSize: 16, fontWeight: '600' },
+  logoutText: {
+    color: colors.error, fontSize: 16, fontWeight: '600',
+  },
 });

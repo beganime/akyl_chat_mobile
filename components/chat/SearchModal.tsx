@@ -9,7 +9,8 @@ import { chatsApi } from '../../services/api/chats';
 import { User, Chat } from '../../types';
 import Avatar from '../common/Avatar';
 import { showApiError } from '../../utils/errorHandler';
-import { colors } from '../../constants/theme';
+import { colors, radius } from '../../constants/theme';
+import { SearchIcon, CloseIcon, ChevronRightIcon, EditIcon } from '../common/Icons';
 
 interface Props {
   visible: boolean;
@@ -69,7 +70,7 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
       onRequestClose={handleClose}
     >
       <SafeAreaView style={styles.container}>
-        {/* Шапка */}
+        {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Новый чат</Text>
           <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
@@ -77,9 +78,9 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
           </TouchableOpacity>
         </View>
 
-        {/* Поиск */}
+        {/* Search */}
         <View style={styles.searchWrap}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <SearchIcon size={18} color={colors.textMuted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Поиск по имени или @логину..."
@@ -88,15 +89,16 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
             onChangeText={handleQueryChange}
             autoFocus
             autoCapitalize="none"
+            selectionColor={colors.primary}
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => handleQueryChange('')}>
-              <Text style={styles.clearBtn}>✕</Text>
+            <TouchableOpacity onPress={() => handleQueryChange('')} style={styles.clearBtn}>
+              <CloseIcon size={16} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Результаты */}
+        {/* Results */}
         {isSearching ? (
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={colors.primary} size="large" />
@@ -118,8 +120,8 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
                   <Text style={styles.userLogin}>@{item.username}</Text>
                 </View>
                 {creatingId === item.id
-                  ? <ActivityIndicator color={colors.primary} />
-                  : <Text style={styles.arrowIcon}>›</Text>
+                  ? <ActivityIndicator color={colors.primary} size="small" />
+                  : <ChevronRightIcon size={18} color={colors.textMuted} />
                 }
               </TouchableOpacity>
             )}
@@ -127,15 +129,17 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
             ListEmptyComponent={
               query.length >= 2 && !isSearching ? (
                 <View style={styles.empty}>
-                  <Text style={styles.emptyIcon}>🔍</Text>
+                  <View style={styles.emptyIconWrap}>
+                    <SearchIcon size={28} color={colors.textMuted} />
+                  </View>
                   <Text style={styles.emptyText}>Никого не найдено</Text>
-                  <Text style={styles.emptySubtext}>
-                    Попробуйте другой запрос
-                  </Text>
+                  <Text style={styles.emptySubtext}>Попробуйте другой запрос</Text>
                 </View>
               ) : query.length === 0 ? (
                 <View style={styles.empty}>
-                  <Text style={styles.emptyIcon}>✏️</Text>
+                  <View style={styles.emptyIconWrap}>
+                    <EditIcon size={28} color={colors.textMuted} />
+                  </View>
                   <Text style={styles.emptyText}>Введите имя или логин</Text>
                 </View>
               ) : null
@@ -150,9 +154,7 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 16, paddingVertical: 14,
     backgroundColor: colors.bgCard,
     borderBottomWidth: 1, borderBottomColor: colors.border,
@@ -162,43 +164,42 @@ const styles = StyleSheet.create({
   closeBtnText: { fontSize: 16, color: colors.primary, fontWeight: '600' },
 
   searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: 'row', alignItems: 'center',
     margin: 12,
     backgroundColor: colors.bgInput,
-    borderRadius: 14,
+    borderRadius: radius.md,
     paddingHorizontal: 14,
     borderWidth: 1, borderColor: colors.border,
+    gap: 8,
   },
-  searchIcon: { fontSize: 16, marginRight: 8 },
   searchInput: {
     flex: 1, paddingVertical: 12,
     fontSize: 16, color: colors.textPrimary,
   },
-  clearBtn: { fontSize: 16, color: colors.textMuted, padding: 4 },
+  clearBtn: { padding: 4 },
 
   loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 
   userItem: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 16, paddingVertical: 12,
-    backgroundColor: colors.bgCard,
+    gap: 12,
   },
-  userInfo: { flex: 1, marginLeft: 12 },
+  userInfo: { flex: 1 },
   userName: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
   userLogin: { fontSize: 14, color: colors.primary, marginTop: 2 },
-  arrowIcon: { fontSize: 22, color: colors.textMuted },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: 76,
+    backgroundColor: colors.separator, marginLeft: 76,
   },
 
-  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyIcon: { fontSize: 48, marginBottom: 16 },
-  emptyText: {
-    color: colors.textSecondary, fontSize: 17,
-    fontWeight: '600', marginBottom: 8,
+  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32, gap: 8 },
+  emptyIconWrap: {
+    width: 64, height: 64, borderRadius: 18,
+    backgroundColor: colors.bgCard,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 4,
   },
+  emptyText: { color: colors.textSecondary, fontSize: 17, fontWeight: '600' },
   emptySubtext: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
 });

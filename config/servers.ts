@@ -7,12 +7,12 @@ export interface ServerConfig {
   priority: number;
 }
 
-// Прокси URL для браузера (localhost)
+// Прокси URL для браузера — используется ТОЛЬКО если прокси запущен
+// Запуск: node proxy-server.js
 const PROXY_BASE = 'http://localhost:8090';
 
 function buildServers(): ServerConfig[] {
   if (Platform.OS === 'web') {
-    // В браузере — идём через локальный прокси
     return [
       {
         name: 'TKM',
@@ -28,8 +28,6 @@ function buildServers(): ServerConfig[] {
       },
     ];
   }
-
-  // На мобильном — напрямую
   return [
     {
       name: 'TKM',
@@ -48,44 +46,72 @@ function buildServers(): ServerConfig[] {
 
 export const SERVERS: ServerConfig[] = buildServers();
 
-const HEALTH_CHECK_TIMEOUT = 5000;
-
 async function checkServer(server: ServerConfig): Promise<boolean> {
+  // На вебе без запущенного прокси health-check всегда падает —
+  // просто возвращаем true для первого сервера (прокси должен быть запущен)
+  if (Platform.OS === 'web') return true;
+
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), HEALTH_CHECK_TIMEOUT);
-
-    // Health URL зависит от платформы
-    let healthUrl: string;
-    if (Platform.OS === 'web') {
-      // Через прокси — просто проверяем /health на проксированном пути
-      healthUrl = server.name === 'TKM'
-        ? `${PROXY_BASE}/tkm/health`
-        : `${PROXY_BASE}/ru/health`;
-    } else {
-      healthUrl = server.apiBase.replace('/api/v1', '') + '/health';
-    }
-
-    const response = await fetch(healthUrl, {
-      method: 'GET',
-      signal: controller.signal,
-    });
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const healthUrl = server.apiBase.replace('/api/v1', '') + '/health';
+    const res = await fetch(healthUrl, { method: 'GET', signal: controller.signal });
     clearTimeout(timer);
-    return response.ok;
+    return res.ok;
   } catch {
     return false;
   }
 }
 
 export async function selectBestServer(): Promise<ServerConfig> {
+  // На вебе: читаем выбор пользователя из serverStore, не делаем health check
+  if (Platform.OS === 'web') {
+    try {
+      const { useServerStore } = await import('../store/serverStore');
+      const state = useServerStore.getState();
+      const active = state.getActiveServer();
+      console.log(`[Server] Web — используем сервер: ${active.name} (${active.apiBase})`);
+      return {
+        name: active.name,
+        apiBase: active.apiBase,
+        wsBase: active.wsBase,
+        priority: active.priority,
+      };
+    } catch {
+      console.log('[Server] Web — используем TKM по умолчанию');
+      return SERVERS[0];
+    }
+  }
+
+  // На мобильном: проверяем сохранённый сервер, затем авто-выбор
+  try {
+    const { useServerStore } = await import('../store/serverStore');
+    const state = useServerStore.getState();
+    const active = state.getActiveServer();
+    const ok = await checkServer({
+      name: active.name, apiBase: active.apiBase,
+      wsBase: active.wsBase, priority: active.priority,
+    });
+    if (ok) {
+      console.log(`[Server] Используем сохранённый: ${active.name}`);
+      return { name: active.name, apiBase: active.apiBase, wsBase: active.wsBase, priority: active.priority };
+    }
+    console.log(`[Server] Сохранённый ${active.name} недоступен, ищем лучший...`);
+  } catch {}
+
   for (const server of SERVERS) {
-    const isAvailable = await checkServer(server);
-    if (isAvailable) {
-      console.log(`[Server] Выбран: ${server.name} (${server.apiBase})`);
+    const ok = await checkServer(server);
+    if (ok) {
+      console.log(`[Server] Авто-выбран: ${server.name}`);
+      try {
+        const { useServerStore } = await import('../store/serverStore');
+        useServerStore.getState().setActiveServer(server.name.toLowerCase());
+      } catch {}
       return server;
     }
     console.log(`[Server] Недоступен: ${server.name}`);
   }
-  console.warn('[Server] Все недоступны, используем TKM по умолчанию');
+
+  console.warn('[Server] Все недоступны, используем TKM');
   return SERVERS[0];
 }

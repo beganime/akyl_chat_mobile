@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, FlatList, StyleSheet, KeyboardAvoidingView,
   Platform, ActivityIndicator, Text, TouchableOpacity,
-  SafeAreaView,
+  SafeAreaView, Animated,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
@@ -22,6 +22,9 @@ import ConnectionStatus from '../../components/chat/ConnectionStatus';
 import AttachmentPicker from '../../components/chat/AttachmentPicker';
 import UploadProgressBar from '../../components/chat/UploadProgressBar';
 import { MainStackParamList } from '../../navigation/MainStack';
+import { colors } from '../../constants/theme';
+
+const IS_WEB = Platform.OS === 'web';
 
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'Chat'>;
@@ -29,9 +32,9 @@ type Props = {
 };
 
 const PAGE_SIZE = 30;
-const OPTIMISTIC_ID = '__optimistic__'; // временный id для оптимистичных сообщений
+const OPTIMISTIC_PREFIX = '__optimistic__';
 
-function isDifferentDay(a: string, b: string): boolean {
+function isDifferentDay(a: string, b: string) {
   return new Date(a).toDateString() !== new Date(b).toDateString();
 }
 
@@ -42,17 +45,9 @@ type ListItem =
 export default function ChatScreen({ route }: Props) {
   const { chatId } = route.params;
   const { user } = useAuthStore();
-  const {
-    messagesByChatId,
-    setMessages,
-    prependMessages,
-    addMessage,
-    updateMessage,
-  } = useMessagesStore();
-
+  const { messagesByChatId, setMessages, prependMessages, addMessage, updateMessage } = useMessagesStore();
   const messages = messagesByChatId[chatId] ?? [];
 
-  // ─── Состояния ────────────────────────────────────────────────
   const [isLoadingInitial, setIsLoadingInitial] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -64,40 +59,26 @@ export default function ChatScreen({ route }: Props) {
 
   const listRef = useRef<FlatList>(null);
   const skipRef = useRef(0);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   const { pickFromLibrary, takePhoto, recordVideo } = useMediaPicker();
 
-  // ─── WebSocket ────────────────────────────────────────────────
-  const handleNewMessage = useCallback(
-    (event: WSNewMessage) => {
-      const msg = event.message;
-      if (msg.sender_id === user?.id) return;
-      const withStatus: Message = { ...msg, status: 'delivered' };
-      addMessage(chatId, withStatus);
-      try { localDb.saveMessage(withStatus); } catch {}
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
-    },
-    [chatId, user?.id, addMessage]
-  );
+  // ── WebSocket ────────────────────────────────────────────────
+  const handleNewMessage = useCallback((event: WSNewMessage) => {
+    const msg = event.message;
+    if (msg.sender_id === user?.id) return;
+    const withStatus: Message = { ...msg, status: 'delivered' };
+    addMessage(chatId, withStatus);
+    try { localDb.saveMessage(withStatus); } catch {}
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+  }, [chatId, user?.id, addMessage]);
 
-  const handleMessageAck = useCallback(
-    (event: WSMessageAck) => {
-      // server_msg_id уже string
-      updateMessage(chatId, event.local_id, {
-        id: event.server_msg_id,
-        created_at: event.created_at,
-        status: 'sent',
-      });
-      try {
-        localDb.updateMessageStatus(
-          event.local_id,
-          event.server_msg_id,
-          'sent'
-        );
-      } catch {}
-    },
-    [chatId, updateMessage]
-  );
+  const handleMessageAck = useCallback((event: WSMessageAck) => {
+    updateMessage(chatId, event.local_id, {
+      id: event.server_msg_id, created_at: event.created_at, status: 'sent',
+    });
+    try { localDb.updateMessageStatus(event.local_id, event.server_msg_id, 'sent'); } catch {}
+  }, [chatId, updateMessage]);
 
   const { sendMessage } = useChatWebSocket(chatId, {
     onNewMessage: handleNewMessage,
@@ -106,17 +87,15 @@ export default function ChatScreen({ route }: Props) {
     onDisconnected: () => setWsConnected(false),
   });
 
-  // ─── Загрузка истории ─────────────────────────────────────────
-  useEffect(() => {
-    loadInitial();
-  }, [chatId]);
+  // ── Load history ─────────────────────────────────────────────
+  useEffect(() => { loadInitial(); }, [chatId]);
 
   const loadInitial = async () => {
     setIsLoadingInitial(true);
     setError(null);
     skipRef.current = 0;
+    fadeAnim.setValue(0);
 
-    // 1. Сначала показываем кэш из БД — мгновенно
     try {
       const cached = localDb.getMessages(chatId, PAGE_SIZE);
       if (cached.length > 0) {
@@ -126,7 +105,6 @@ export default function ChatScreen({ route }: Props) {
       }
     } catch {}
 
-    // 2. Грузим свежие с сервера
     try {
       const data = await messagesApi.getMessages(chatId, 0, PAGE_SIZE);
       const reversed = [...data].reverse();
@@ -134,12 +112,14 @@ export default function ChatScreen({ route }: Props) {
       skipRef.current = data.length;
       setHasMore(data.length === PAGE_SIZE);
       try { localDb.saveMessages(reversed); } catch {}
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 50);
+      setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: false });
+        Animated.timing(fadeAnim, { toValue: 1, duration: 280, useNativeDriver: !IS_WEB }).start();
+      }, 50);
     } catch {
       const cached = localDb.getMessages(chatId, PAGE_SIZE);
-      if (cached.length === 0) {
-        setError('Не удалось загрузить сообщения');
-      }
+      if (cached.length === 0) setError('Не удалось загрузить сообщения');
+      Animated.timing(fadeAnim, { toValue: 1, duration: 280, useNativeDriver: !IS_WEB }).start();
     } finally {
       setIsLoadingInitial(false);
     }
@@ -149,178 +129,84 @@ export default function ChatScreen({ route }: Props) {
     if (isLoadingMore || !hasMore) return;
     setIsLoadingMore(true);
     try {
-      const data = await messagesApi.getMessages(
-        chatId, skipRef.current, PAGE_SIZE
-      );
+      const data = await messagesApi.getMessages(chatId, skipRef.current, PAGE_SIZE);
       if (data.length === 0) { setHasMore(false); return; }
       const reversed = [...data].reverse();
       prependMessages(chatId, reversed);
       skipRef.current += data.length;
       if (data.length < PAGE_SIZE) setHasMore(false);
       try { localDb.saveMessages(reversed); } catch {}
-    } catch {
-      // тихая ошибка пагинации
-    } finally {
-      setIsLoadingMore(false);
-    }
+    } catch {} finally { setIsLoadingMore(false); }
   }, [chatId, isLoadingMore, hasMore, prependMessages]);
 
-  // ─── Отправка текста ──────────────────────────────────────────
-    // В app/main/ChatScreen.tsx замени handleSendText:
-    const handleSendText = useCallback(
-    async (textValue: string) => {
-        if (!user) return;
+  // ── Send text ────────────────────────────────────────────────
+  const handleSendText = useCallback(async (textValue: string) => {
+    if (!user) return;
+    const localId = generateUUID();
+    const now = new Date().toISOString();
+    const optimistic: Message = {
+      id: `${OPTIMISTIC_PREFIX}${localId}`, local_id: localId,
+      chat_id: chatId, sender_id: user.id,
+      text: textValue, content: textValue,
+      created_at: now, status: 'sending', sender: user,
+    };
+    addMessage(chatId, optimistic);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
 
-        const localId = generateUUID();
-        const now = new Date().toISOString();
+    const sent = sendMessage({ action: 'send_message', local_id: localId, chat_id: chatId, text: textValue });
+    if (!sent) {
+      setTimeout(() => updateMessage(chatId, localId, { status: 'failed' }), 3000);
+    }
+  }, [chatId, user, sendMessage, addMessage, updateMessage]);
 
-        const optimistic: Message = {
-        id: `__optimistic__${localId}`,
-        local_id: localId,
-        chat_id: chatId,
-        sender_id: user.id,
-        text: textValue,
-        content: textValue,
-        created_at: now,
-        status: 'sending',
-        sender: user,
-        };
-        addMessage(chatId, optimistic);
-        setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
+  // ── Send attachment ──────────────────────────────────────────
+  const handleSendAttachment = useCallback(async (uri: string, filename: string) => {
+    if (!user) return;
+    const localId = generateUUID();
+    const now = new Date().toISOString();
+    const isVideo = /\.(mp4|mov|avi|mkv)$/i.test(filename);
+    const optimistic: Message = {
+      id: `${OPTIMISTIC_PREFIX}${localId}`, local_id: localId,
+      chat_id: chatId, sender_id: user.id,
+      created_at: now, status: 'sending', sender: user,
+      attachment: { type: isVideo ? 'video' : 'image', url: uri, filename },
+    };
+    addMessage(chatId, optimistic);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
 
-        const wsPayload: WSSendMessage = {
-        action: 'send_message',
-        local_id: localId,
-        chat_id: chatId,
-        text: textValue,
-        };
+    setUploadingFilename(filename);
+    setUploadProgress({ loaded: 0, total: 1, percent: 0 });
 
-        const sentViaWS = sendMessage(wsPayload);
-
-        if (!sentViaWS) {
-        // WS не подключён — помечаем как failed, не пробуем HTTP
-        // (сервер не поддерживает HTTP отправку)
-        setTimeout(() => {
-            updateMessage(chatId, localId, { status: 'failed' });
-        }, 3000); // Даём 3 секунды на переподключение
-        }
-    },
-    [chatId, user, sendMessage, addMessage, updateMessage]
-    );
-
-  // ─── Отправка вложения ────────────────────────────────────────
-  const handleSendAttachment = useCallback(
-    async (uri: string, filename: string) => {
-      if (!user) return;
-
-      const localId = generateUUID();
-      const now = new Date().toISOString();
-      const isVideo = /\.(mp4|mov|avi|mkv)$/i.test(filename);
-
-      const optimistic: Message = {
-        id: `${OPTIMISTIC_ID}_${localId}`,   // string заглушка
-        local_id: localId,
-        chat_id: chatId,
-        sender_id: user.id,
-        created_at: now,
-        status: 'sending',
-        sender: user,
-        attachment: {
-          type: isVideo ? 'video' : 'image',
-          url: uri,
-          filename,
-        },
-      };
-      addMessage(chatId, optimistic);
-      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
-
-      setUploadingFilename(filename);
-      setUploadProgress({ loaded: 0, total: 1, percent: 0 });
-
-      try {
-        const attachment = await storageService.uploadFile(
-          uri, filename, (progress) => setUploadProgress(progress)
-        );
-
-        setUploadProgress(null);
-        setUploadingFilename('');
-
-        const wsPayload: WSSendMessage = {
-          action: 'send_message',
-          local_id: localId,
-          chat_id: chatId,
-          attachment,
-        };
-
-        const sentViaWS = sendMessage(wsPayload);
-
-        if (!sentViaWS) {
-          const sent = await messagesApi.sendMessage(chatId, { attachment });
-          updateMessage(chatId, localId, {
-            id: sent.id,
-            created_at: sent.created_at,
-            status: 'sent',
-            attachment,
-          });
-          try {
-            localDb.saveMessage({
-              ...optimistic,
-              id: sent.id,
-              status: 'sent',
-              attachment,
-            });
-          } catch {}
-        } else {
-          updateMessage(chatId, localId, { attachment });
-        }
-      } catch {
-        setUploadProgress(null);
-        setUploadingFilename('');
-        updateMessage(chatId, localId, { status: 'failed' });
+    try {
+      const attachment = await storageService.uploadFile(uri, filename, p => setUploadProgress(p));
+      setUploadProgress(null); setUploadingFilename('');
+      const sent = sendMessage({ action: 'send_message', local_id: localId, chat_id: chatId, attachment });
+      if (!sent) {
+        try {
+          const s = await messagesApi.sendMessage(chatId, { attachment });
+          updateMessage(chatId, localId, { id: s.id, created_at: s.created_at, status: 'sent', attachment });
+        } catch { updateMessage(chatId, localId, { status: 'failed' }); }
+      } else {
+        updateMessage(chatId, localId, { attachment });
       }
-    },
-    [chatId, user, sendMessage, addMessage, updateMessage]
-  );
+    } catch {
+      setUploadProgress(null); setUploadingFilename('');
+      updateMessage(chatId, localId, { status: 'failed' });
+    }
+  }, [chatId, user, sendMessage, addMessage, updateMessage]);
 
-  // ─── Варианты вложений ────────────────────────────────────────
   const attachmentOptions = [
-    {
-      icon: '🖼️',
-      label: 'Галерея',
-      onPress: async () => {
-        const media = await pickFromLibrary('mixed');
-        if (media) await handleSendAttachment(media.uri, media.filename);
-      },
-    },
-    {
-      icon: '📷',
-      label: 'Камера',
-      onPress: async () => {
-        const photo = await takePhoto();
-        if (photo) await handleSendAttachment(photo.uri, photo.filename);
-      },
-    },
-    {
-      icon: '🎥',
-      label: 'Видео',
-      onPress: async () => {
-        const video = await recordVideo();
-        if (video) await handleSendAttachment(video.uri, video.filename);
-      },
-    },
+    { icon: 'image' as const, label: 'Галерея', onPress: async () => { const m = await pickFromLibrary('mixed'); if (m) await handleSendAttachment(m.uri, m.filename); } },
+    { icon: 'camera' as const, label: 'Камера', onPress: async () => { const p = await takePhoto(); if (p) await handleSendAttachment(p.uri, p.filename); } },
+    { icon: 'video' as const, label: 'Видео', onPress: async () => { const v = await recordVideo(); if (v) await handleSendAttachment(v.uri, v.filename); } },
   ];
 
-  // ─── Список с разделителями дат ───────────────────────────────
   const listData: ListItem[] = React.useMemo(() => {
     const result: ListItem[] = [];
     messages.forEach((msg, idx) => {
       const prev = messages[idx - 1];
       if (!prev || isDifferentDay(prev.created_at, msg.created_at)) {
-        result.push({
-          type: 'separator',
-          date: msg.created_at,
-          key: `sep-${msg.created_at}`,
-        });
+        result.push({ type: 'separator', date: msg.created_at, key: `sep-${msg.created_at}` });
       }
       result.push({ type: 'message', message: msg });
     });
@@ -329,24 +215,16 @@ export default function ChatScreen({ route }: Props) {
 
   const renderItem = ({ item }: { item: ListItem }) => {
     if (item.type === 'separator') return <DateSeparator date={item.date} />;
-    return (
-      <MessageBubble
-        message={item.message}
-        isOwn={item.message.sender_id === user?.id}
-      />
-    );
+    return <MessageBubble message={item.message} isOwn={item.message.sender_id === user?.id} />;
   };
 
   const keyExtractor = (item: ListItem) =>
-    item.type === 'separator'
-      ? item.key
-      : item.message.local_id ?? item.message.id;
+    item.type === 'separator' ? item.key : (item.message.local_id ?? item.message.id);
 
-  // ─── Экраны загрузки / ошибки ─────────────────────────────────
   if (isLoadingInitial && messages.length === 0) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#4a90e2" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -362,80 +240,69 @@ export default function ChatScreen({ route }: Props) {
     );
   }
 
-  // ─── Основной рендер ──────────────────────────────────────────
   return (
     <SafeAreaView style={styles.container}>
       <ConnectionStatus isConnected={wsConnected} />
-
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
-        <FlatList
-          ref={listRef}
-          data={listData}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          contentContainerStyle={styles.listContent}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.2}
-          ListHeaderComponent={
-            isLoadingMore ? (
-              <ActivityIndicator
-                style={{ paddingVertical: 12 }}
-                color="#4a90e2"
-              />
-            ) : null
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>
-                Нет сообщений. Напишите первым! 👋
-              </Text>
-            </View>
-          }
-          onLayout={() => {
-            if (messages.length > 0) {
-              listRef.current?.scrollToEnd({ animated: false });
-            }
-          }}
-        />
+        {/* Chat background */}
+        <View style={styles.chatBg}>
+          <View style={styles.bgOrb1} />
+          <View style={styles.bgOrb2} />
+          <Animated.View style={[styles.flex, { opacity: fadeAnim }]}>
+            <FlatList
+              ref={listRef}
+              data={listData}
+              renderItem={renderItem}
+              keyExtractor={keyExtractor}
+              contentContainerStyle={styles.listContent}
+              onEndReached={loadMore}
+              onEndReachedThreshold={0.2}
+              showsVerticalScrollIndicator={false}
+              ListHeaderComponent={isLoadingMore ? <ActivityIndicator style={{ paddingVertical: 12 }} color={colors.primary} /> : null}
+              ListEmptyComponent={
+                <View style={styles.emptyWrap}>
+                  <Text style={styles.emptyText}>Нет сообщений</Text>
+                  <Text style={styles.emptySubtext}>Напишите первым!</Text>
+                </View>
+              }
+              onLayout={() => {
+                if (messages.length > 0) listRef.current?.scrollToEnd({ animated: false });
+              }}
+            />
+          </Animated.View>
+        </View>
 
-        {uploadProgress && (
-          <UploadProgressBar
-            percent={uploadProgress.percent}
-            filename={uploadingFilename}
-          />
-        )}
-
-        <MessageInput
-          onSendText={handleSendText}
-          onAttachPress={() => setAttachPickerVisible(true)}
-          disabled={!!uploadProgress}
-        />
+        {uploadProgress && <UploadProgressBar percent={uploadProgress.percent} filename={uploadingFilename} />}
+        <MessageInput onSendText={handleSendText} onAttachPress={() => setAttachPickerVisible(true)} disabled={!!uploadProgress} />
       </KeyboardAvoidingView>
 
-      <AttachmentPicker
-        visible={attachPickerVisible}
-        onClose={() => setAttachPickerVisible(false)}
-        options={attachmentOptions}
-      />
+      <AttachmentPicker visible={attachPickerVisible} onClose={() => setAttachPickerVisible(false)} options={attachmentOptions} />
     </SafeAreaView>
   );
 }
 
-import { colors } from '../../constants/theme';
-
-// Замени styles:
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  listContent: { paddingVertical: 8 },
-  emptyWrap: { flex: 1, alignItems: 'center', paddingTop: 80 },
-  emptyText: { color: colors.textMuted, fontSize: 15, textAlign: 'center', paddingHorizontal: 32 },
-  errorText: { fontSize: 16, color: colors.error, marginBottom: 12 },
-  retryBtn: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
+  chatBg: { flex: 1, backgroundColor: colors.bg, position: 'relative', overflow: 'hidden' },
+  bgOrb1: {
+    position: 'absolute', width: 280, height: 280, borderRadius: 140,
+    backgroundColor: 'rgba(253,122,34,0.04)', top: -60, right: -80,
+  },
+  bgOrb2: {
+    position: 'absolute', width: 200, height: 200, borderRadius: 100,
+    backgroundColor: 'rgba(91,156,246,0.03)', bottom: 100, left: -60,
+  },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, gap: 12 },
+  listContent: { paddingVertical: 8, paddingBottom: 4 },
+  emptyWrap: { flex: 1, alignItems: 'center', paddingTop: 100, gap: 8 },
+  emptyText: { color: colors.textSecondary, fontSize: 17, fontWeight: '600' },
+  emptySubtext: { color: colors.textMuted, fontSize: 14 },
+  errorText: { fontSize: 16, color: colors.error },
+  retryBtn: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
   retryText: { color: '#fff', fontWeight: '600' },
 });

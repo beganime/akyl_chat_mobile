@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, TouchableOpacity } from 'react-native';
+import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ChatsListScreen from '../app/main/ChatsListScreen';
 import ChatScreen from '../app/main/ChatScreen';
@@ -12,25 +12,48 @@ import { colors } from '../constants/theme';
 
 export type MainStackParamList = {
   ChatsList: undefined;
-  Chat: { chatId: string; title: string; avatarUrl?: string };
+  Chat: { chatId: string; title: string; avatarUrl?: string; isOnline?: boolean };
   Profile: undefined;
   Sessions: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
+function ChatHeaderTitle({
+  title, avatarUrl, isOnline,
+}: { title: string; avatarUrl?: string; isOnline?: boolean }) {
+  return (
+    <View style={h.titleWrap}>
+      <Avatar uri={avatarUrl} name={title} size={34} showOnline isOnline={isOnline} />
+      <View style={h.titleInfo}>
+        <Text style={h.titleText} numberOfLines={1}>{title}</Text>
+        <Text style={[h.statusText, { color: isOnline ? colors.online : colors.textMuted }]}>
+          {isOnline ? 'в сети' : 'не в сети'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const h = StyleSheet.create({
+  titleWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  titleInfo: { flex: 1 },
+  titleText: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.2 },
+  statusText: { fontSize: 12 },
+});
+
 export default function MainStack() {
   const { user } = useAuthStore();
 
   return (
-    // View нужен чтобы баннер позиционировался поверх навигации
     <View style={{ flex: 1 }}>
       <Stack.Navigator
         screenOptions={{
-        headerStyle: { backgroundColor: colors.bgCard },
-        headerTintColor: colors.primary,
-        headerTitleStyle: { fontWeight: '700', color: colors.textPrimary },
-        contentStyle: { backgroundColor: colors.bg },
+          headerStyle: { backgroundColor: colors.bgCardSolid },
+          headerTintColor: colors.primary,
+          headerTitleStyle: { fontWeight: '700', color: colors.textPrimary },
+          contentStyle: { backgroundColor: colors.bg },
+          headerShadowVisible: false,
         }}
       >
         <Stack.Screen
@@ -38,12 +61,16 @@ export default function MainStack() {
           component={ChatsListScreen}
           options={({ navigation }) => ({
             title: 'Сообщения',
+            headerTitleStyle: {
+              fontWeight: '800', color: colors.textPrimary, fontSize: 22,
+            },
             headerRight: () => (
               <TouchableOpacity
                 onPress={() => navigation.navigate('Profile')}
+                activeOpacity={0.7}
                 style={{ marginRight: 4 }}
               >
-                <Avatar uri={user?.avatar_url} name={user?.name} size={32} />
+                <Avatar uri={user?.avatar_url} name={user?.name} size={34} showOnline isOnline />
               </TouchableOpacity>
             ),
           })}
@@ -51,21 +78,20 @@ export default function MainStack() {
         <Stack.Screen
           name="Chat"
           component={ChatScreen}
-          options={({ route }) => ({ title: route.params.title })}
+          options={({ route }) => ({
+            headerTitle: () => (
+              <ChatHeaderTitle
+                title={route.params.title}
+                avatarUrl={route.params.avatarUrl}
+                isOnline={route.params.isOnline}
+              />
+            ),
+            headerBackTitleVisible: false,
+          })}
         />
-        <Stack.Screen
-          name="Profile"
-          component={ProfileScreen}
-          options={{ title: 'Профиль' }}
-        />
-        <Stack.Screen
-          name="Sessions"
-          component={SessionsScreen}
-          options={{ title: 'Активные сеансы' }}
-        />
+        <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'Профиль' }} />
+        <Stack.Screen name="Sessions" component={SessionsScreen} options={{ title: 'Активные сеансы' }} />
       </Stack.Navigator>
-
-      {/* In-app баннер поверх всего */}
       <InAppNotificationBanner />
     </View>
   );
