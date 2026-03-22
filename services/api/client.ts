@@ -4,13 +4,14 @@ import { SERVERS, selectBestServer } from '../../config/servers';
 
 export const SECURE_TOKEN_KEY = 'akyl_access_token';
 
+const PROXY_BASE = 'http://localhost:8090';
+
 async function getToken(): Promise<string | null> {
   if (Platform.OS === 'web') return localStorage.getItem(SECURE_TOKEN_KEY);
   const SecureStore = await import('expo-secure-store');
   return SecureStore.getItemAsync(SECURE_TOKEN_KEY);
 }
 
-// Active server state — mutated by initServerSelection and applyServerConfig
 let _apiBase: string = SERVERS[0].apiBase;
 let _wsBase: string = SERVERS[0].wsBase;
 
@@ -18,19 +19,31 @@ export function getActiveApiBase(): string { return _apiBase; }
 export function getActiveWsBase(): string { return _wsBase; }
 
 /**
- * Called when user switches server in UI or on startup.
- * Re-points axios baseURL immediately.
+ * На вебе переводим прямой URL в прокси-путь.
+ * akyl-cheshmesi.online/api/v1 → localhost:8090/tkm/api/v1
+ * akyl-cheshmesi.ru/api/v1    → localhost:8090/ru/api/v1
  */
-export function applyServerConfig(apiBase: string, wsBase: string): void {
-  _apiBase = apiBase;
-  _wsBase = wsBase;
-  apiClient.defaults.baseURL = apiBase;
-  console.log(`[Client] Server → ${apiBase}`);
+function toProxyUrl(apiBase: string): string {
+  if (Platform.OS !== 'web') return apiBase;
+  if (apiBase.includes('akyl-cheshmesi.online')) return `${PROXY_BASE}/tkm/api/v1`;
+  if (apiBase.includes('akyl-cheshmesi.ru')) return `${PROXY_BASE}/ru/api/v1`;
+  return apiBase; // кастомный сервер — используем как есть
 }
 
-/**
- * Called once at app startup.
- */
+function toProxyWs(wsBase: string): string {
+  if (Platform.OS !== 'web') return wsBase;
+  if (wsBase.includes('akyl-cheshmesi.online')) return `ws://localhost:8090/tkm/api/v1`;
+  if (wsBase.includes('akyl-cheshmesi.ru')) return `ws://localhost:8090/ru/api/v1`;
+  return wsBase;
+}
+
+export function applyServerConfig(apiBase: string, wsBase: string): void {
+  _apiBase = Platform.OS === 'web' ? toProxyUrl(apiBase) : apiBase;
+  _wsBase = Platform.OS === 'web' ? toProxyWs(wsBase) : wsBase;
+  apiClient.defaults.baseURL = _apiBase;
+  console.log(`[Client] Server → ${_apiBase}`);
+}
+
 export async function initServerSelection(): Promise<void> {
   try {
     const best = await selectBestServer();
@@ -40,9 +53,8 @@ export async function initServerSelection(): Promise<void> {
   }
 }
 
-// Fallback to next server on network error
 async function tryFallbackServer(): Promise<boolean> {
-  if (Platform.OS === 'web') return false; // no fallback on web without proxy
+  if (Platform.OS === 'web') return false;
   const idx = SERVERS.findIndex(s => s.apiBase === _apiBase);
   const next = SERVERS[idx + 1];
   if (!next) return false;
@@ -50,7 +62,6 @@ async function tryFallbackServer(): Promise<boolean> {
   return true;
 }
 
-// ── Axios instance ─────────────────────────────────────────────────────────────
 const apiClient: AxiosInstance = axios.create({
   baseURL: _apiBase,
   timeout: 15000,

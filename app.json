@@ -2,7 +2,7 @@
   "expo": {
     "name": "Akyl Cheshmesi",
     "slug": "AkylChat",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/logo.png",
     "userInterfaceStyle": "light",
@@ -57,15 +57,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Приложению нужен доступ к фото для отправки изображений.",
-          "cameraPermission": "Приложению нужна камера для съёмки фото и видео."
+          "photosPermission": "Приложению нужен доступ к галерее, чтобы вы могли отправлять фотографии собеседникам.",
+          "cameraPermission": "Приложению нужен доступ к камере, чтобы вы могли делать фотографии и записывать видео для отправки в чат.",
+          "microphonePermission": "Приложению нужен доступ к микрофону для записи голосовых сообщений и видео."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Доступ к медиатеке для сохранения файлов.",
-          "savePhotosPermission": "Разрешение на сохранение фото.",
+          "photosPermission": "Доступ к медиатеке нужен для сохранения полученных в чате файлов на ваше устройство.",
+          "savePhotosPermission": "Разрешение нужно для сохранения фото и видео из чата в галерею.",
           "isAccessMediaLocationEnabled": true
         }
       ]

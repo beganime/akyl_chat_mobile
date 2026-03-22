@@ -7,12 +7,32 @@ export interface ServerConfig {
   priority: number;
 }
 
-// Прокси URL для браузера — используется ТОЛЬКО если прокси запущен
-// Запуск: node proxy-server.js
+/**
+ * На WEB все запросы идут через локальный прокси (proxy-server.js).
+ * Это нужно из-за CORS — браузер блокирует прямые запросы к серверам.
+ *
+ * Запуск прокси: node proxy-server.js  (порт 8090)
+ * Запуск веба:   npx expo start --web
+ * Или вместе:    npm run web
+ */
+
 const PROXY_BASE = 'http://localhost:8090';
+
+// Прямые URL серверов (только для мобильных)
+export const DIRECT_SERVERS = {
+  TKM: {
+    apiBase: 'https://akyl-cheshmesi.online/api/v1',
+    wsBase: 'wss://akyl-cheshmesi.online/api/v1',
+  },
+  RU: {
+    apiBase: 'https://akyl-cheshmesi.ru/api/v1',
+    wsBase: 'wss://akyl-cheshmesi.ru/api/v1',
+  },
+};
 
 function buildServers(): ServerConfig[] {
   if (Platform.OS === 'web') {
+    // На вебе всегда через прокси
     return [
       {
         name: 'TKM',
@@ -28,17 +48,18 @@ function buildServers(): ServerConfig[] {
       },
     ];
   }
+
   return [
     {
       name: 'TKM',
-      apiBase: 'https://akyl-cheshmesi.online/api/v1',
-      wsBase: 'wss://akyl-cheshmesi.online/api/v1',
+      apiBase: DIRECT_SERVERS.TKM.apiBase,
+      wsBase: DIRECT_SERVERS.TKM.wsBase,
       priority: 1,
     },
     {
       name: 'RU',
-      apiBase: 'https://akyl-cheshmesi.ru/api/v1',
-      wsBase: 'wss://akyl-cheshmesi.ru/api/v1',
+      apiBase: DIRECT_SERVERS.RU.apiBase,
+      wsBase: DIRECT_SERVERS.RU.wsBase,
       priority: 2,
     },
   ];
@@ -46,15 +67,24 @@ function buildServers(): ServerConfig[] {
 
 export const SERVERS: ServerConfig[] = buildServers();
 
+/**
+ * Проверяет доступность прокси на вебе или сервера на мобильном.
+ * На вебе проверяем сам прокси, а не удалённый сервер.
+ */
 async function checkServer(server: ServerConfig): Promise<boolean> {
-  // На вебе без запущенного прокси health-check всегда падает —
-  // просто возвращаем true для первого сервера (прокси должен быть запущен)
-  if (Platform.OS === 'web') return true;
-
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-    const healthUrl = server.apiBase.replace('/api/v1', '') + '/health';
+    const timer = setTimeout(() => controller.abort(), 4000);
+
+    let healthUrl: string;
+    if (Platform.OS === 'web') {
+      // Проверяем прокси — он должен быть запущен локально
+      const isRU = server.apiBase.includes('/ru/');
+      healthUrl = isRU ? `${PROXY_BASE}/ru/health` : `${PROXY_BASE}/tkm/health`;
+    } else {
+      healthUrl = server.apiBase.replace('/api/v1', '') + '/health';
+    }
+
     const res = await fetch(healthUrl, { method: 'GET', signal: controller.signal });
     clearTimeout(timer);
     return res.ok;
@@ -64,39 +94,52 @@ async function checkServer(server: ServerConfig): Promise<boolean> {
 }
 
 export async function selectBestServer(): Promise<ServerConfig> {
-  // На вебе: читаем выбор пользователя из serverStore, не делаем health check
+  // На вебе: читаем выбор пользователя из serverStore
+  // Проверяем прокси — если не запущен, возвращаем сервер но предупреждаем
   if (Platform.OS === 'web') {
     try {
       const { useServerStore } = await import('../store/serverStore');
       const state = useServerStore.getState();
       const active = state.getActiveServer();
-      console.log(`[Server] Web — используем сервер: ${active.name} (${active.apiBase})`);
-      return {
+      const serverConfig: ServerConfig = {
         name: active.name,
         apiBase: active.apiBase,
         wsBase: active.wsBase,
         priority: active.priority,
       };
+
+      // Проверяем прокси
+      const proxyOk = await checkServer(serverConfig);
+      if (!proxyOk) {
+        console.warn(
+          '[Server] ⚠️ Прокси недоступен! Запустите: node proxy-server.js\n' +
+          '         Или используйте: npm run web (запускает прокси автоматически)'
+        );
+      } else {
+        console.log(`[Server] Web прокси → ${active.name} (${active.apiBase})`);
+      }
+
+      return serverConfig;
     } catch {
-      console.log('[Server] Web — используем TKM по умолчанию');
       return SERVERS[0];
     }
   }
 
-  // На мобильном: проверяем сохранённый сервер, затем авто-выбор
+  // На мобильном: проверяем сохранённый сервер, потом авто-выбор
   try {
     const { useServerStore } = await import('../store/serverStore');
     const state = useServerStore.getState();
     const active = state.getActiveServer();
-    const ok = await checkServer({
+    const cfg: ServerConfig = {
       name: active.name, apiBase: active.apiBase,
       wsBase: active.wsBase, priority: active.priority,
-    });
+    };
+    const ok = await checkServer(cfg);
     if (ok) {
       console.log(`[Server] Используем сохранённый: ${active.name}`);
-      return { name: active.name, apiBase: active.apiBase, wsBase: active.wsBase, priority: active.priority };
+      return cfg;
     }
-    console.log(`[Server] Сохранённый ${active.name} недоступен, ищем лучший...`);
+    console.log(`[Server] ${active.name} недоступен, ищем другой...`);
   } catch {}
 
   for (const server of SERVERS) {
@@ -109,9 +152,8 @@ export async function selectBestServer(): Promise<ServerConfig> {
       } catch {}
       return server;
     }
-    console.log(`[Server] Недоступен: ${server.name}`);
   }
 
-  console.warn('[Server] Все недоступны, используем TKM');
+  console.warn('[Server] Все недоступны, используем TKM по умолчанию');
   return SERVERS[0];
 }

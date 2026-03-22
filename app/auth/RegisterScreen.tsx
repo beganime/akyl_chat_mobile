@@ -92,7 +92,7 @@ export default function RegisterScreen({ navigation }: Props) {
           <View style={styles.logoRow}>
             <View style={styles.logoSmall}>
               <Image
-                source={require('../../assets/logo.png')}
+                source={require('../../assets/favicon.png')}
                 style={styles.logoImg}
                 resizeMode="contain"
               />

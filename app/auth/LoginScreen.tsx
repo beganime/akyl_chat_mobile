@@ -295,7 +295,7 @@ export default function LoginScreen({ navigation }: Props) {
             <View style={styles.logoGlow} />
             <View style={styles.logoBox}>
               <Image
-                source={require('../../assets/logo.png')}
+                source={require('../../assets/favicon.png')}
                 style={styles.logoImage}
                 resizeMode="contain"
               />
