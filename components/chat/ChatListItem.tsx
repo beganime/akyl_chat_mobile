@@ -1,89 +1,84 @@
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 'react-native';
+// components/chat/ChatListItem.tsx
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Chat } from '../../types';
 import Avatar from '../common/Avatar';
 import { formatChatTime } from '../../utils/time';
 import { useAuthStore } from '../../store/authStore';
-import { colors } from '../../constants/theme';
-import { DoubleCheckIcon } from '../common/Icons';
+import { useColors } from '../../store/themeStore';
 
-const IS_WEB = Platform.OS === 'web';
-interface Props { chat: Chat; onPress: () => void; }
+interface Props {
+  chat: Chat;
+  onPress: () => void;
+}
 
 export default function ChatListItem({ chat, onPress }: Props) {
   const { user } = useAuthStore();
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const colors = useColors();
 
-  const handlePressIn = () =>
-    Animated.spring(scaleAnim, { toValue: 0.97, tension: 300, friction: 10, useNativeDriver: !IS_WEB }).start();
+  const displayName =
+    chat.type === 'dialog'
+      ? chat.members?.find((m) => m.id !== user?.id)?.name ?? chat.name ?? 'Диалог'
+      : chat.name ?? 'Группа';
 
-  const handlePressOut = () =>
-    Animated.spring(scaleAnim, { toValue: 1, tension: 300, friction: 10, useNativeDriver: !IS_WEB }).start();
+  const displayAvatar =
+    chat.type === 'dialog'
+      ? chat.members?.find((m) => m.id !== user?.id)?.avatar_url
+      : chat.avatar_url;
 
-  const otherMember = chat.members?.find(m => m.id !== user?.id);
-  const displayName = chat.type === 'dialog'
-    ? otherMember?.name ?? chat.name ?? 'Диалог'
-    : chat.name ?? 'Группа';
-  const displayAvatar = chat.type === 'dialog' ? otherMember?.avatar_url : chat.avatar_url;
-  const isOnline = chat.type === 'dialog' ? (otherMember?.is_online ?? false) : false;
-  const lastMsgText = chat.last_message?.text ?? chat.last_message?.content ?? (chat.last_message?.attachment ? 'Вложение' : '');
-  const time = chat.last_message?.created_at ? formatChatTime(chat.last_message.created_at) : '';
+  const lastMsgText =
+    chat.last_message?.text ??
+    chat.last_message?.content ??
+    (chat.last_message?.attachment ? '📎 Вложение' : '');
+
+  const time = chat.last_message?.created_at
+    ? formatChatTime(chat.last_message.created_at)
+    : '';
+
   const isOwnLastMsg = chat.last_message?.sender_id === user?.id;
-  const hasUnread = chat.unread_count > 0;
 
   return (
-    <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-      <TouchableOpacity
-        style={styles.container}
-        onPress={onPress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        activeOpacity={1}
-      >
-        <Avatar uri={displayAvatar} name={displayName} size={52} showOnline={chat.type === 'dialog'} isOnline={isOnline} />
-        <View style={styles.body}>
-          <View style={styles.topRow}>
-            <Text style={styles.name} numberOfLines={1}>{displayName}</Text>
-            <Text style={[styles.time, hasUnread && styles.timeUnread]}>{time}</Text>
-          </View>
-          <View style={styles.bottomRow}>
-            <View style={styles.msgPreview}>
-              {isOwnLastMsg && chat.last_message && (
-                <View style={{ marginRight: 4 }}><DoubleCheckIcon size={13} color={colors.textMuted} /></View>
-              )}
-              <Text style={[styles.lastMsg, hasUnread && styles.lastMsgUnread]} numberOfLines={1}>
-                {lastMsgText || 'Нет сообщений'}
+    <TouchableOpacity
+      style={[styles.container, { backgroundColor: colors.bgCard }]}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Avatar uri={displayAvatar} name={displayName} size={52} />
+      <View style={styles.body}>
+        <View style={styles.topRow}>
+          <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
+            {displayName}
+          </Text>
+          <Text style={[styles.time, { color: colors.textMuted }]}>{time}</Text>
+        </View>
+        <View style={styles.bottomRow}>
+          <Text style={[styles.lastMsg, { color: colors.textSecondary }]} numberOfLines={1}>
+            {isOwnLastMsg ? 'Вы: ' : ''}{lastMsgText}
+          </Text>
+          {chat.unread_count > 0 && (
+            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.badgeText}>
+                {chat.unread_count > 99 ? '99+' : chat.unread_count}
               </Text>
             </View>
-            {hasUnread && (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{chat.unread_count > 99 ? '99+' : chat.unread_count}</Text>
-              </View>
-            )}
-          </View>
+          )}
         </View>
-      </TouchableOpacity>
-    </Animated.View>
+      </View>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 10, gap: 12,
-  },
-  body: { flex: 1 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.textPrimary, flex: 1, marginRight: 8 },
-  time: { fontSize: 12, color: colors.textMuted },
-  timeUnread: { color: colors.primary, fontWeight: '600' },
+  container: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
+  body: { flex: 1, marginLeft: 12 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  name: { fontSize: 16, fontWeight: '600', flex: 1, marginRight: 8 },
+  time: { fontSize: 13 },
   bottomRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  msgPreview: { flex: 1, flexDirection: 'row', alignItems: 'center', marginRight: 8 },
-  lastMsg: { fontSize: 14, color: colors.textSecondary, flex: 1 },
-  lastMsgUnread: { color: colors.textPrimary, fontWeight: '500' },
+  lastMsg: { fontSize: 14, flex: 1, marginRight: 8 },
   badge: {
-    backgroundColor: colors.primary, borderRadius: 10,
-    minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5,
+    borderRadius: 10, minWidth: 20, height: 20,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5,
   },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  badgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 });

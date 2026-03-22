@@ -1,20 +1,14 @@
-import React, { useEffect, useState, useRef } from 'react';
+// App.tsx
+import React, { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import {
-  View, Animated, Text, StyleSheet, Platform, Image,
-} from 'react-native';
+import { View, ActivityIndicator, Text, StyleSheet, Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
 import RootNavigator from './navigation/RootNavigator';
 import { initServerSelection } from './services/api/client';
 import { initLocalDb } from './services/localDb';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
-import { useServerStore } from './store/serverStore';
-import { colors } from './constants/theme';
-import { toastConfig } from './config/toastConfig';
-
-// useNativeDriver не работает на web
-const IS_WEB = Platform.OS === 'web';
+import { useThemeStore, useColors } from './store/themeStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,111 +18,34 @@ const queryClient = new QueryClient({
 
 function AppContent() {
   useNetworkStatus();
+  const { themeId } = useThemeStore();
+  const colors = useColors();
+
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={colors.isDark ? 'light' : 'dark'} />
       <RootNavigator />
-      <Toast config={toastConfig} />
+      <Toast />
     </>
   );
 }
 
-// ── Animated splash ────────────────────────────────────────────────────────────
-function SplashScreen({ statusText }: { statusText: string }) {
-  const logoScale = useRef(new Animated.Value(0.75)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const textOpacity = useRef(new Animated.Value(0)).current;
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.spring(logoScale, {
-        toValue: 1, tension: 60, friction: 8,
-        useNativeDriver: !IS_WEB,
-      }),
-      Animated.timing(logoOpacity, {
-        toValue: 1, duration: 400,
-        useNativeDriver: !IS_WEB,
-      }),
-    ]).start(() => {
-      Animated.timing(textOpacity, {
-        toValue: 1, duration: 300,
-        useNativeDriver: !IS_WEB,
-      }).start();
-    });
-
-    // Gentle pulse loop
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.06, duration: 1000,
-          useNativeDriver: !IS_WEB,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1, duration: 1000,
-          useNativeDriver: !IS_WEB,
-        }),
-      ])
-    );
-    pulse.start();
-    return () => pulse.stop();
-  }, []);
-
-  return (
-    <View style={splash.container}>
-      <View style={splash.orb1} />
-      <View style={splash.orb2} />
-      <View style={splash.orb3} />
-
-      <Animated.View
-        style={[
-          splash.logoWrap,
-          {
-            opacity: logoOpacity,
-            transform: [
-              { scale: IS_WEB ? 1 : Animated.multiply(logoScale, pulseAnim) },
-            ],
-          },
-        ]}
-      >
-        <View style={splash.logoGlow} />
-        <View style={splash.logoContainer}>
-          <Image
-            source={require('./assets/logo.png')}
-            style={splash.logoImage}
-            resizeMode="contain"
-          />
-        </View>
-      </Animated.View>
-
-      <Animated.View style={[splash.textBlock, { opacity: textOpacity }]}>
-        <Text style={splash.appName}>Akyl Cheshmesi</Text>
-        <Text style={splash.tagline}>Безопасный мессенджер</Text>
-      </Animated.View>
-
-      <View style={splash.statusWrap}>
-        <View style={splash.statusDot} />
-        <Text style={splash.statusText}>{statusText}</Text>
-      </View>
-    </View>
-  );
-}
-
-// ── Root ───────────────────────────────────────────────────────────────────────
 export default function App() {
   const [ready, setReady] = useState(false);
   const [statusText, setStatusText] = useState('Запуск...');
-  const { loadFromStorage } = useServerStore();
+  const { loadSavedTheme, colors } = useThemeStore();
 
   useEffect(() => {
     async function init() {
       try {
+        setStatusText('Загрузка темы...');
+        await loadSavedTheme();
+
         if (Platform.OS !== 'web') {
           setStatusText('Инициализация базы данных...');
           await initLocalDb();
         }
-        setStatusText('Загрузка настроек...');
-        await loadFromStorage();
+
         setStatusText('Подключение к серверу...');
         await initServerSelection();
       } catch (e) {
@@ -140,7 +57,18 @@ export default function App() {
     init();
   }, []);
 
-  if (!ready) return <SplashScreen statusText={statusText} />;
+  if (!ready) {
+    return (
+      <View style={[styles.splash, { backgroundColor: colors.bg }]}>
+        <View style={[styles.logoCircle, { backgroundColor: colors.primary }]}>
+          <Text style={styles.logoEmoji}>💬</Text>
+        </View>
+        <Text style={[styles.splashTitle, { color: colors.textPrimary }]}>AkylChat</Text>
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+        <Text style={[styles.splashStatus, { color: colors.textMuted }]}>{statusText}</Text>
+      </View>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -149,58 +77,20 @@ export default function App() {
   );
 }
 
-const splash = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
+const styles = StyleSheet.create({
+  splash: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
   },
-  orb1: {
-    position: 'absolute', width: 320, height: 320, borderRadius: 160,
-    backgroundColor: 'rgba(253,122,34,0.09)', top: -80, right: -80,
-  },
-  orb2: {
-    position: 'absolute', width: 220, height: 220, borderRadius: 110,
-    backgroundColor: 'rgba(91,156,246,0.06)', bottom: 60, left: -80,
-  },
-  orb3: {
-    position: 'absolute', width: 150, height: 150, borderRadius: 75,
-    backgroundColor: 'rgba(253,122,34,0.05)', bottom: 160, right: 20,
-  },
-  logoWrap: {
+  logoCircle: {
+    width: 96, height: 96, borderRadius: 48,
     alignItems: 'center', justifyContent: 'center',
-    marginBottom: 28, position: 'relative',
+    marginBottom: 20,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3, shadowRadius: 16, elevation: 12,
   },
-  logoGlow: {
-    position: 'absolute',
-    width: 140, height: 140, borderRadius: 70,
-    backgroundColor: 'rgba(253,122,34,0.15)',
+  logoEmoji: { fontSize: 44 },
+  splashTitle: {
+    fontSize: 36, fontWeight: '800', letterSpacing: 1,
   },
-  logoContainer: {
-    width: 100, height: 100, borderRadius: 28,
-    backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.55, shadowRadius: 24, elevation: 16,
-  },
-  logoImage: {
-    width: 80, height: 80,
-  },
-  textBlock: { alignItems: 'center', marginBottom: 60 },
-  appName: {
-    fontSize: 26, fontWeight: '800', color: colors.textPrimary,
-    letterSpacing: -0.5, marginBottom: 6,
-  },
-  tagline: { fontSize: 14, color: colors.textMuted, letterSpacing: 0.3 },
-  statusWrap: {
-    position: 'absolute', bottom: 56,
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-  },
-  statusDot: {
-    width: 7, height: 7, borderRadius: 4, backgroundColor: colors.primary,
-  },
-  statusText: { fontSize: 13, color: colors.textMuted },
+  splashStatus: { marginTop: 16, fontSize: 14 },
 });

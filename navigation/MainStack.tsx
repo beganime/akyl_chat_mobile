@@ -1,98 +1,109 @@
+// navigation/MainStack.tsx
 import React from 'react';
-import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ChatsListScreen from '../app/main/ChatsListScreen';
 import ChatScreen from '../app/main/ChatScreen';
 import ProfileScreen from '../app/main/ProfileScreen';
 import SessionsScreen from '../app/main/SessionsScreen';
+import AnnouncementsScreen from '../app/main/AnnouncementsScreen';
+import SettingsScreen from '../app/main/SettingsScreen';
 import InAppNotificationBanner from '../components/common/InAppNotificationBanner';
 import { useAuthStore } from '../store/authStore';
+import { useColors } from '../store/themeStore';
 import Avatar from '../components/common/Avatar';
-import { colors } from '../constants/theme';
+import BottomTabBar from '../components/navigation/BottomTabBar';
 
 export type MainStackParamList = {
-  ChatsList: undefined;
-  Chat: { chatId: string; title: string; avatarUrl?: string; isOnline?: boolean };
+  Main: undefined;
+  Chat: { chatId: string; title: string; avatarUrl?: string };
   Profile: undefined;
   Sessions: undefined;
+  Settings: undefined;
+  Announcements: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
 
-function ChatHeaderTitle({
-  title, avatarUrl, isOnline,
-}: { title: string; avatarUrl?: string; isOnline?: boolean }) {
-  return (
-    <View style={h.titleWrap}>
-      <Avatar uri={avatarUrl} name={title} size={34} showOnline isOnline={isOnline} />
-      <View style={h.titleInfo}>
-        <Text style={h.titleText} numberOfLines={1}>{title}</Text>
-        <Text style={[h.statusText, { color: isOnline ? colors.online : colors.textMuted }]}>
-          {isOnline ? 'в сети' : 'не в сети'}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-const h = StyleSheet.create({
-  titleWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  titleInfo: { flex: 1 },
-  titleText: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.2 },
-  statusText: { fontSize: 12 },
-});
-
 export default function MainStack() {
-  const { user } = useAuthStore();
+  const colors = useColors();
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Stack.Navigator
         screenOptions={{
-          headerStyle: { backgroundColor: colors.bgCardSolid },
-          headerTintColor: colors.primary,
+          headerStyle: { backgroundColor: colors.headerBg },
+          headerTintColor: colors.headerTint,
           headerTitleStyle: { fontWeight: '700', color: colors.textPrimary },
           contentStyle: { backgroundColor: colors.bg },
-          headerShadowVisible: false,
         }}
       >
         <Stack.Screen
-          name="ChatsList"
-          component={ChatsListScreen}
-          options={({ navigation }) => ({
-            title: 'Сообщения',
-            headerTitleStyle: {
-              fontWeight: '800', color: colors.textPrimary, fontSize: 22,
-            },
-            headerRight: () => (
-              <TouchableOpacity
-                onPress={() => navigation.navigate('Profile')}
-                activeOpacity={0.7}
-                style={{ marginRight: 4 }}
-              >
-                <Avatar uri={user?.avatar_url} name={user?.name} size={34} showOnline isOnline />
-              </TouchableOpacity>
-            ),
-          })}
+          name="Main"
+          component={MainTabScreen}
+          options={{ headerShown: false }}
         />
         <Stack.Screen
           name="Chat"
           component={ChatScreen}
           options={({ route }) => ({
-            headerTitle: () => (
-              <ChatHeaderTitle
-                title={route.params.title}
-                avatarUrl={route.params.avatarUrl}
-                isOnline={route.params.isOnline}
-              />
-            ),
-            headerBackTitleVisible: false,
+            title: route.params.title,
+            headerBackTitle: '',
           })}
         />
-        <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'Профиль' }} />
-        <Stack.Screen name="Sessions" component={SessionsScreen} options={{ title: 'Активные сеансы' }} />
+        <Stack.Screen
+          name="Profile"
+          component={ProfileScreen}
+          options={{ title: 'Профиль' }}
+        />
+        <Stack.Screen
+          name="Sessions"
+          component={SessionsScreen}
+          options={{ title: 'Активные сеансы' }}
+        />
+        <Stack.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{ title: 'Настройки' }}
+        />
+        <Stack.Screen
+          name="Announcements"
+          component={AnnouncementsScreen}
+          options={{ headerShown: false }}
+        />
       </Stack.Navigator>
+
       <InAppNotificationBanner />
     </View>
   );
+}
+
+// Главный экран с нижним табом
+import ChatsListScreenComponent from '../app/main/ChatsListScreen';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+
+function MainTabScreen() {
+  const [activeTab, setActiveTab] = React.useState<'chats' | 'announcements' | 'profile'>('chats');
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+
+  const screens = {
+    chats: <ChatsListScreenWithNav />,
+    announcements: <AnnouncementsScreen />,
+    profile: <ProfileScreen />,
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }}>
+        {screens[activeTab]}
+      </View>
+      <BottomTabBar activeTab={activeTab} onTabChange={setActiveTab} />
+    </View>
+  );
+}
+
+function ChatsListScreenWithNav() {
+  const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
+  return <ChatsListScreenComponent navigation={navigation as any} route={{} as any} />;
 }

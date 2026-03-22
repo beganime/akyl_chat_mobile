@@ -1,8 +1,8 @@
+// app/main/ChatsListScreen.tsx
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, FlatList, StyleSheet, TouchableOpacity,
   Text, RefreshControl, ActivityIndicator, SafeAreaView,
-  Animated,
 } from 'react-native';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,13 +13,13 @@ import SearchModal from '../../components/chat/SearchModal';
 import { MainStackParamList } from '../../navigation/MainStack';
 import { useAuthStore } from '../../store/authStore';
 import { localDb } from '../../services/localDb';
-import { colors, radius } from '../../constants/theme';
-import { EditIcon, MessageIcon, WifiOffIcon } from '../../components/common/Icons';
+import { useColors } from '../../store/themeStore';
 
 const PAGE_SIZE = 20;
 
 type Props = {
-  navigation: NativeStackNavigationProp<MainStackParamList, 'ChatsList'>;
+  navigation: NativeStackNavigationProp<MainStackParamList, 'Main'>;
+  route: any;
 };
 
 export default function ChatsListScreen({ navigation }: Props) {
@@ -27,6 +27,7 @@ export default function ChatsListScreen({ navigation }: Props) {
   const [localChats, setLocalChats] = useState<Chat[]>([]);
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
+  const colors = useColors();
 
   useEffect(() => {
     const cached = localDb.getChats();
@@ -34,13 +35,16 @@ export default function ChatsListScreen({ navigation }: Props) {
   }, []);
 
   const {
-    data, fetchNextPage, hasNextPage, isFetchingNextPage,
-    isLoading, isError, refetch, isRefetching,
+    data, fetchNextPage, hasNextPage,
+    isFetchingNextPage, isLoading, isError,
+    refetch, isRefetching,
   } = useInfiniteQuery({
     queryKey: ['chats'],
     queryFn: ({ pageParam = 0 }) => chatsApi.getChats(pageParam, PAGE_SIZE),
-    getNextPageParam: (lastPage, allPages) =>
-      lastPage.length < PAGE_SIZE ? undefined : allPages.length * PAGE_SIZE,
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.length < PAGE_SIZE) return undefined;
+      return allPages.length * PAGE_SIZE;
+    },
     initialPageParam: 0,
   });
 
@@ -59,16 +63,18 @@ export default function ChatsListScreen({ navigation }: Props) {
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const handleChatPress = useCallback((chat: Chat) => {
-    const title = chat.type === 'dialog'
-      ? chat.members?.find((m) => m.id !== user?.id)?.name ?? 'Чат'
-      : chat.name ?? 'Группа';
+    const title =
+      chat.type === 'dialog'
+        ? chat.members?.find((m) => m.id !== user?.id)?.name ?? 'Чат'
+        : chat.name ?? 'Группа';
     navigation.navigate('Chat', { chatId: chat.id, title });
   }, [navigation, user?.id]);
 
   const handleChatCreated = useCallback((chat: Chat) => {
     queryClient.setQueryData(['chats'], (old: any) => {
       if (!old) return old;
-      return { ...old, pages: [[chat, ...(old.pages[0] ?? [])], ...old.pages.slice(1)] };
+      const firstPage: Chat[] = [chat, ...(old.pages[0] ?? [])];
+      return { ...old, pages: [firstPage, ...old.pages.slice(1)] };
     });
     try { localDb.saveChats([chat]); } catch {}
     handleChatPress(chat);
@@ -76,7 +82,7 @@ export default function ChatsListScreen({ navigation }: Props) {
 
   if (isLoading && localChats.length === 0) {
     return (
-      <View style={styles.centered}>
+      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
@@ -84,10 +90,9 @@ export default function ChatsListScreen({ navigation }: Props) {
 
   if (isError && displayChats.length === 0) {
     return (
-      <View style={styles.centered}>
-        <WifiOffIcon size={40} color={colors.error} />
-        <Text style={styles.errorText}>Ошибка загрузки чатов</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={() => refetch()}>
+      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
+        <Text style={[styles.errorText, { color: colors.error }]}>Ошибка загрузки чатов</Text>
+        <TouchableOpacity style={[styles.retryBtn, { backgroundColor: colors.primary }]} onPress={() => refetch()}>
           <Text style={styles.retryText}>Попробовать снова</Text>
         </TouchableOpacity>
       </View>
@@ -95,12 +100,21 @@ export default function ChatsListScreen({ navigation }: Props) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Offline banner */}
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+      {/* Шапка */}
+      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Сообщения</Text>
+        <TouchableOpacity
+          style={[styles.newChatBtn, { backgroundColor: colors.primary }]}
+          onPress={() => setSearchVisible(true)}
+        >
+          <Text style={styles.newChatIcon}>✏️</Text>
+        </TouchableOpacity>
+      </View>
+
       {isError && displayChats.length > 0 && (
-        <View style={styles.offlineBanner}>
-          <WifiOffIcon size={14} color="#fff" />
-          <Text style={styles.offlineText}>Офлайн — кэшированные данные</Text>
+        <View style={[styles.offlineBanner, { backgroundColor: colors.warning }]}>
+          <Text style={styles.offlineText}>📵 Офлайн — показаны кэшированные данные</Text>
         </View>
       )}
 
@@ -110,7 +124,9 @@ export default function ChatsListScreen({ navigation }: Props) {
         renderItem={({ item }) => (
           <ChatListItem chat={item} onPress={() => handleChatPress(item)} />
         )}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
+        ItemSeparatorComponent={() => (
+          <View style={[styles.separator, { backgroundColor: colors.separator, marginLeft: 80 }]} />
+        )}
         ListFooterComponent={
           isFetchingNextPage
             ? <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} />
@@ -127,25 +143,14 @@ export default function ChatsListScreen({ navigation }: Props) {
         }
         ListEmptyComponent={
           <View style={styles.empty}>
-            <View style={styles.emptyIconWrap}>
-              <MessageIcon size={40} color={colors.textMuted} />
-            </View>
-            <Text style={styles.emptyTitle}>Нет чатов</Text>
-            <Text style={styles.emptySubtitle}>
-              Нажмите кнопку ниже чтобы начать переписку
+            <Text style={styles.emptyIcon}>💬</Text>
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Нет чатов</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
+              Нажмите ✏️ чтобы начать переписку
             </Text>
           </View>
         }
       />
-
-      {/* FAB */}
-      <TouchableOpacity
-        style={styles.fab}
-        onPress={() => setSearchVisible(true)}
-        activeOpacity={0.85}
-      >
-        <EditIcon size={22} color="#fff" strokeWidth={2.2} />
-      </TouchableOpacity>
 
       <SearchModal
         visible={searchVisible}
@@ -157,51 +162,27 @@ export default function ChatsListScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
-  centered: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.bg, gap: 12,
+  container: { flex: 1 },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  offlineBanner: {
-    backgroundColor: colors.warning,
-    paddingVertical: 8, alignItems: 'center',
-    flexDirection: 'row', justifyContent: 'center', gap: 6,
+  headerTitle: { fontSize: 22, fontWeight: '800', letterSpacing: 0.3 },
+  newChatBtn: {
+    width: 38, height: 38, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
   },
+  newChatIcon: { fontSize: 18 },
+  offlineBanner: { paddingVertical: 8, alignItems: 'center' },
   offlineText: { color: '#fff', fontSize: 13, fontWeight: '500' },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: 80,
-  },
-  errorText: { fontSize: 16, color: colors.error },
-  retryBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 20, paddingVertical: 10, borderRadius: radius.md,
-  },
+  separator: { height: StyleSheet.hairlineWidth },
+  errorText: { fontSize: 16, marginBottom: 12 },
+  retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
   retryText: { color: '#fff', fontWeight: '600' },
-  empty: { alignItems: 'center', paddingTop: 100, paddingHorizontal: 40, gap: 10 },
-  emptyIconWrap: {
-    width: 88, height: 88, borderRadius: 24,
-    backgroundColor: colors.bgCard,
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 6,
-    borderWidth: 1, borderColor: colors.border,
-  },
-  emptyTitle: {
-    fontSize: 20, fontWeight: '700',
-    color: colors.textPrimary,
-  },
-  emptySubtitle: {
-    fontSize: 14, color: colors.textMuted,
-    textAlign: 'center', lineHeight: 20,
-  },
-  fab: {
-    position: 'absolute', right: 20, bottom: 28,
-    width: 56, height: 56, borderRadius: 28,
-    backgroundColor: colors.primary,
-    alignItems: 'center', justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5, shadowRadius: 12, elevation: 8,
-  },
+  empty: { alignItems: 'center', paddingTop: 100 },
+  emptyIcon: { fontSize: 56, marginBottom: 16 },
+  emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 8 },
+  emptySubtitle: { fontSize: 15, textAlign: 'center', paddingHorizontal: 40 },
 });
