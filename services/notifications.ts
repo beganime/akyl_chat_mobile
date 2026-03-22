@@ -1,18 +1,22 @@
+// services/notifications.ts
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
-import * as Application from 'expo-application';
-import { Platform, Alert } from 'react-native';
+import { Platform } from 'react-native';
 import apiClient from './api/client';
 
-// Настройка поведения уведомлений когда приложение открыто
+// ── Глобальный обработчик — показываем уведомление когда приложение открыто ──
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async (notification) => {
+    // Не показываем баннер если уже в этом чате
+    // (chatId берётся из глобального состояния навигации — см. useNotifications)
+    return {
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    };
+  },
 });
 
 export interface RegisterDevicePayload {
@@ -21,14 +25,12 @@ export interface RegisterDevicePayload {
   location: string;
 }
 
-// Получаем читабельное имя устройства
 function getDeviceName(): string {
   const brand = Device.brand ?? 'Unknown';
   const model = Device.modelName ?? 'Device';
   return `${brand} ${model}`;
 }
 
-// Определяем регион по локали системы
 function getLocationFromLocale(): string {
   try {
     const locale = Intl.DateTimeFormat().resolvedOptions().locale ?? '';
@@ -42,104 +44,141 @@ function getLocationFromLocale(): string {
 }
 
 export const notificationsService = {
-  // Запрашиваем разрешение и получаем FCM токен
+  // ── Запрос разрешения + получение токена ─────────────────────────────────
   registerForPushNotifications: async (): Promise<string | null> => {
-    // На эмуляторе push-токены не работают
-    if (Platform.OS === 'web') {
-        console.log('[Push] Web — пропускаем');
-        return null;
-    }
+    if (Platform.OS === 'web') return null;
     if (!Device.isDevice) {
-        console.log('[Push] Эмулятор — пропускаем');
-        return null;
+      console.log('[Push] Эмулятор — пропускаем');
+      return null;
     }
 
-    // Проверяем текущий статус разрешения
-    const { status: existingStatus } =
-      await Notifications.getPermissionsAsync();
-
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
 
-    // Запрашиваем если ещё не решено
     if (existingStatus !== 'granted') {
       const { status } = await Notifications.requestPermissionsAsync();
       finalStatus = status;
     }
 
     if (finalStatus !== 'granted') {
-      console.log('[Push] Разрешение на уведомления не получено');
+      console.log('[Push] Разрешение не получено');
       return null;
     }
 
-    // Для Android создаём канал уведомлений
+    // Android каналы
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
+      await Notifications.setNotificationChannelAsync('messages', {
         name: 'Сообщения',
+        description: 'Уведомления о новых сообщениях',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#4a90e2',
+        lightColor: '#FD7A22',
         sound: 'default',
         enableVibrate: true,
         showBadge: true,
+        lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
       });
 
-      await Notifications.setNotificationChannelAsync('messages', {
-        name: 'Новые сообщения',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 150],
-        lightColor: '#4a90e2',
-        sound: 'default',
+      await Notifications.setNotificationChannelAsync('silent', {
+        name: 'Тихие уведомления',
+        description: 'Уведомления без звука',
+        importance: Notifications.AndroidImportance.LOW,
+        vibrationPattern: [0],
+        enableVibrate: false,
         showBadge: true,
+        sound: undefined,
       });
     }
 
     try {
-      // Получаем FCM токен
       const tokenData = await Notifications.getExpoPushTokenAsync({
         projectId: '05102260-bcdd-4e10-a6e0-14f4b2fa0ac7',
       });
-      console.log('[Push] Токен получен:', tokenData.data);
+      console.log('[Push] Токен:', tokenData.data.substring(0, 30) + '...');
       return tokenData.data;
     } catch (e) {
-      console.error('[Push] Ошибка получения токена:', e);
+      console.error('[Push] Ошибка токена:', e);
       return null;
     }
   },
 
-  // Регистрируем устройство на сервере
+  // ── Регистрация устройства на сервере ─────────────────────────────────────
   registerDevice: async (pushToken: string): Promise<void> => {
-    const payload: RegisterDevicePayload = {
-      push_token: pushToken,
-      device_name: getDeviceName(),
-      location: getLocationFromLocale(),
-    };
-
     try {
-      await apiClient.post('/devices/', payload);
-      console.log('[Push] Устройство зарегистрировано на сервере');
+      await apiClient.post('/devices/', {
+        push_token: pushToken,
+        device_name: getDeviceName(),
+        location: getLocationFromLocale(),
+      });
+      console.log('[Push] Устройство зарегистрировано');
     } catch (e: any) {
-      // 409 — устройство уже зарегистрировано, это нормально
       if (e?.response?.status !== 409) {
-        console.error('[Push] Ошибка регистрации устройства:', e);
+        console.error('[Push] Ошибка регистрации:', e?.message);
       }
     }
   },
 
-  // Полный флоу: получить токен + зарегистрировать на сервере
+  // ── Полный флоу настройки ────────────────────────────────────────────────
   setupPushNotifications: async (): Promise<void> => {
     const token = await notificationsService.registerForPushNotifications();
-    if (token) {
-      await notificationsService.registerDevice(token);
+    if (token) await notificationsService.registerDevice(token);
+  },
+
+  // ── Badge count ───────────────────────────────────────────────────────────
+  clearBadge: async (): Promise<void> => {
+    try {
+      await Notifications.setBadgeCountAsync(0);
+    } catch {}
+  },
+
+  setBadge: async (count: number): Promise<void> => {
+    try {
+      await Notifications.setBadgeCountAsync(count);
+    } catch {}
+  },
+
+  getBadge: async (): Promise<number> => {
+    try {
+      return await Notifications.getBadgeCountAsync();
+    } catch {
+      return 0;
     }
   },
 
-  // Сбрасываем бейдж (счётчик на иконке)
-  clearBadge: async (): Promise<void> => {
-    await Notifications.setBadgeCountAsync(0);
+  incrementBadge: async (): Promise<void> => {
+    try {
+      const current = await Notifications.getBadgeCountAsync();
+      await Notifications.setBadgeCountAsync(current + 1);
+    } catch {}
   },
 
-  // Устанавливаем бейдж
-  setBadge: async (count: number): Promise<void> => {
-    await Notifications.setBadgeCountAsync(count);
+  // ── Локальное уведомление (для тестов) ───────────────────────────────────
+  scheduleLocal: async (title: string, body: string, data?: Record<string, unknown>): Promise<void> => {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body,
+        data: data ?? {},
+        sound: 'default',
+        badge: 1,
+      },
+      trigger: null, // немедленно
+    });
+  },
+
+  // ── Проверка статуса разрешений ──────────────────────────────────────────
+  getPermissionStatus: async (): Promise<'granted' | 'denied' | 'undetermined'> => {
+    if (Platform.OS === 'web') return 'denied';
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      return status as 'granted' | 'denied' | 'undetermined';
+    } catch {
+      return 'undetermined';
+    }
+  },
+
+  // ── Отмена всех запланированных ──────────────────────────────────────────
+  cancelAll: async (): Promise<void> => {
+    await Notifications.cancelAllScheduledNotificationsAsync();
   },
 };

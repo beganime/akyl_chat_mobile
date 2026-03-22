@@ -1,15 +1,18 @@
+// components/chat/SearchModal.tsx
 import React, { useState, useCallback, useRef } from 'react';
 import {
   Modal, View, Text, TextInput, FlatList,
   TouchableOpacity, StyleSheet, ActivityIndicator,
-  SafeAreaView,
+  SafeAreaView, Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usersApi } from '../../services/api/users';
 import { chatsApi } from '../../services/api/chats';
 import { User, Chat } from '../../types';
 import Avatar from '../common/Avatar';
 import { showApiError } from '../../utils/errorHandler';
-import { colors } from '../../constants/theme';
+import { useColors } from '../../store/themeStore';
+import { SearchIcon, CloseIcon, ChevronRightIcon } from '../common/Icons';
 
 interface Props {
   visible: boolean;
@@ -18,6 +21,8 @@ interface Props {
 }
 
 export default function SearchModal({ visible, onClose, onChatCreated }: Props) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<User[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -27,10 +32,8 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
   const handleQueryChange = useCallback((text: string) => {
     setQuery(text);
     if (timerRef.current) clearTimeout(timerRef.current);
-    if (text.trim().length < 2) {
-      setResults([]);
-      return;
-    }
+    if (text.trim().length < 2) { setResults([]); return; }
+
     timerRef.current = setTimeout(async () => {
       setIsSearching(true);
       try {
@@ -41,25 +44,29 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
       } finally {
         setIsSearching(false);
       }
-    }, 400);
+    }, 350);
   }, []);
 
-  // ИСПРАВЛЕНИЕ: сначала создаём чат, потом закрываем модалку и навигируем
+  // ИСПРАВЛЕНО: сначала создаём чат → сбрасываем состояние → закрываем → навигируем
   const handleSelectUser = async (user: User) => {
-    if (creatingId) return; // предотвращаем двойной тап
+    if (creatingId) return;
     setCreatingId(user.id);
     try {
       const chat = await chatsApi.createChat({ target_user_id: user.id });
-      // Сначала сбрасываем состояние
+
+      // 1. Сбрасываем состояние
       setQuery('');
       setResults([]);
       setCreatingId(null);
-      // Потом закрываем модалку и передаём чат наверх
+
+      // 2. Закрываем модалку
       onClose();
-      // Небольшая задержка чтобы анимация закрытия не конфликтовала с навигацией
+
+      // 3. Небольшая задержка чтобы модалка закрылась до навигации
       setTimeout(() => {
         onChatCreated(chat);
-      }, 300);
+      }, Platform.OS === 'ios' ? 350 : 100);
+
     } catch (error) {
       showApiError(error, 'Не удалось создать чат');
       setCreatingId(null);
@@ -81,40 +88,44 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
       presentationStyle="pageSheet"
       onRequestClose={handleClose}
     >
-      <SafeAreaView style={styles.container}>
-        {/* Шапка */}
-        <View style={styles.header}>
-          <Text style={styles.title}>Новый чат</Text>
-          <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
-            <Text style={styles.closeBtnText}>Отмена</Text>
+      <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+        {/* Header */}
+        <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Новый чат</Text>
+          <TouchableOpacity onPress={handleClose} style={[styles.closeBtn, { backgroundColor: colors.bgInput }]}>
+            <CloseIcon size={16} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
 
-        {/* Поиск */}
-        <View style={styles.searchWrap}>
-          <Text style={styles.searchIcon}>🔍</Text>
+        {/* Search input */}
+        <View style={[styles.searchWrap, { backgroundColor: colors.bgInput, borderColor: colors.border }]}>
+          <SearchIcon size={18} color={colors.textMuted} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: colors.textPrimary }]}
             placeholder="Поиск по имени или @логину..."
-            placeholderTextColor={colors.textMuted}
+            placeholderTextColor={colors.inputPlaceholder}
             value={query}
             onChangeText={handleQueryChange}
             autoFocus
             autoCapitalize="none"
+            autoCorrect={false}
             returnKeyType="search"
           />
           {query.length > 0 && (
-            <TouchableOpacity onPress={() => handleQueryChange('')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.clearBtn}>✕</Text>
+            <TouchableOpacity
+              onPress={() => handleQueryChange('')}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <CloseIcon size={14} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Результаты */}
+        {/* Results */}
         {isSearching ? (
-          <View style={styles.loadingWrap}>
+          <View style={styles.center}>
             <ActivityIndicator color={colors.primary} size="large" />
-            <Text style={styles.loadingText}>Поиск...</Text>
+            <Text style={[styles.hint, { color: colors.textMuted, marginTop: 12 }]}>Поиск...</Text>
           </View>
         ) : (
           <FlatList
@@ -125,36 +136,47 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
               const isCreating = creatingId === item.id;
               return (
                 <TouchableOpacity
-                  style={[styles.userItem, isCreating && styles.userItemActive]}
+                  style={[
+                    styles.userItem,
+                    { borderBottomColor: colors.separator },
+                    isCreating && { backgroundColor: colors.primarySubtle },
+                  ]}
                   onPress={() => handleSelectUser(item)}
                   disabled={!!creatingId}
-                  activeOpacity={0.7}
+                  activeOpacity={0.65}
                 >
                   <Avatar uri={item.avatar_url} name={item.name} size={48} />
                   <View style={styles.userInfo}>
-                    <Text style={styles.userName}>{item.name ?? item.username}</Text>
-                    <Text style={styles.userLogin}>@{item.username}</Text>
+                    <Text style={[styles.userName, { color: colors.textPrimary }]}>
+                      {item.name ?? item.username}
+                    </Text>
+                    <Text style={[styles.userLogin, { color: colors.primary }]}>
+                      @{item.username}
+                    </Text>
                   </View>
                   {isCreating
-                    ? <ActivityIndicator color={colors.primary} />
-                    : <Text style={styles.arrowIcon}>›</Text>
+                    ? <ActivityIndicator color={colors.primary} size="small" />
+                    : <ChevronRightIcon size={18} color={colors.textMuted} />
                   }
                 </TouchableOpacity>
               );
             }}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
             ListEmptyComponent={
               query.length >= 2 && !isSearching ? (
-                <View style={styles.empty}>
-                  <Text style={styles.emptyIcon}>🔍</Text>
-                  <Text style={styles.emptyText}>Никого не найдено</Text>
-                  <Text style={styles.emptySubtext}>Попробуйте другой запрос</Text>
+                <View style={styles.center}>
+                  <SearchIcon size={40} color={colors.textMuted} />
+                  <Text style={[styles.emptyTitle, { color: colors.textSecondary }]}>
+                    Никого не найдено
+                  </Text>
+                  <Text style={[styles.hint, { color: colors.textMuted }]}>
+                    Попробуйте другой запрос
+                  </Text>
                 </View>
               ) : query.length === 0 ? (
-                <View style={styles.empty}>
-                  <Text style={styles.emptyIcon}>✏️</Text>
-                  <Text style={styles.emptyText}>Введите имя или логин</Text>
-                  <Text style={styles.emptySubtext}>Минимум 2 символа</Text>
+                <View style={styles.center}>
+                  <Text style={[styles.hint, { color: colors.textMuted }]}>
+                    Введите имя или @логин (минимум 2 символа)
+                  </Text>
                 </View>
               ) : null
             }
@@ -166,61 +188,47 @@ export default function SearchModal({ visible, onClose, onChatCreated }: Props) 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
+  container: { flex: 1 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 14,
-    backgroundColor: colors.bgCard,
-    borderBottomWidth: 1, borderBottomColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  title: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-  closeBtn: { padding: 6 },
-  closeBtnText: { fontSize: 16, color: colors.primary, fontWeight: '600' },
-
+  title: { fontSize: 18, fontWeight: '700' },
+  closeBtn: {
+    width: 32, height: 32, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     margin: 12,
-    backgroundColor: colors.bgInput,
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    borderWidth: 1, borderColor: colors.border,
+    paddingVertical: 2,
+    borderWidth: 1,
+    gap: 10,
   },
-  searchIcon: { fontSize: 16, marginRight: 8 },
   searchInput: {
     flex: 1, paddingVertical: 12,
-    fontSize: 16, color: colors.textPrimary,
+    fontSize: 16,
   },
-  clearBtn: { fontSize: 16, color: colors.textMuted, padding: 4 },
-
-  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  loadingText: { color: colors.textMuted, fontSize: 15 },
-
+  center: {
+    flex: 1, alignItems: 'center',
+    justifyContent: 'center', paddingTop: 60, gap: 10, paddingHorizontal: 32,
+  },
+  emptyTitle: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
+  hint: { fontSize: 14, textAlign: 'center' },
   userItem: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 16, paddingVertical: 14,
-    backgroundColor: colors.bgCard,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
   },
-  userItemActive: {
-    backgroundColor: colors.bgInput,
-  },
-  userInfo: { flex: 1, marginLeft: 12 },
-  userName: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  userLogin: { fontSize: 14, color: colors.primary, marginTop: 2 },
-  arrowIcon: { fontSize: 22, color: colors.textMuted },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: 76,
-  },
-
-  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyIcon: { fontSize: 48, marginBottom: 16 },
-  emptyText: {
-    color: colors.textSecondary, fontSize: 17,
-    fontWeight: '600', marginBottom: 8,
-  },
-  emptySubtext: { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
+  userInfo: { flex: 1 },
+  userName: { fontSize: 16, fontWeight: '600' },
+  userLogin: { fontSize: 14, marginTop: 2 },
 });

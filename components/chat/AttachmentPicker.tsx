@@ -1,20 +1,37 @@
+// components/chat/AttachmentPicker.tsx
 import React, { useRef, useEffect } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 'react-native';
-import { colors, radius } from '../../constants/theme';
-import { ImageIcon, CameraIcon, VideoIcon, CloseIcon } from '../common/Icons';
+import {
+  Modal, View, Text, TouchableOpacity, StyleSheet,
+  Animated, Platform,
+} from 'react-native';
+import { useColors } from '../../store/themeStore';
+import { ImageIcon, CameraIcon, VideoIcon, FileIcon, CloseIcon } from '../common/Icons';
 
 const IS_WEB = Platform.OS === 'web';
 
-interface Option { icon: 'image' | 'camera' | 'video'; label: string; onPress: () => void; }
-interface Props { visible: boolean; onClose: () => void; options: Option[]; }
+export interface AttachOption {
+  icon: 'image' | 'camera' | 'video' | 'file';
+  label: string;
+  onPress: () => void;
+}
 
-function OptionIcon({ type, size = 26 }: { type: Option['icon']; size?: number }) {
-  if (type === 'image') return <ImageIcon size={size} color={colors.primary} />;
-  if (type === 'camera') return <CameraIcon size={size} color={colors.primary} />;
-  return <VideoIcon size={size} color={colors.primary} />;
+interface Props {
+  visible: boolean;
+  onClose: () => void;
+  options: AttachOption[];
+}
+
+function OptionIcon({ type, size = 26, color }: { type: AttachOption['icon']; size?: number; color: string }) {
+  switch (type) {
+    case 'image': return <ImageIcon size={size} color={color} />;
+    case 'camera': return <CameraIcon size={size} color={color} />;
+    case 'video': return <VideoIcon size={size} color={color} />;
+    case 'file': return <FileIcon size={size} color={color} />;
+  }
 }
 
 export default function AttachmentPicker({ visible, onClose, options }: Props) {
+  const colors = useColors();
   const slideAnim = useRef(new Animated.Value(300)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -34,30 +51,58 @@ export default function AttachmentPicker({ visible, onClose, options }: Props) {
 
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
+      {/* Backdrop */}
       <Animated.View style={[styles.overlay, { opacity: fadeAnim }]}>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
-      <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}>
-        <View style={styles.handle} />
+
+      {/* Sheet */}
+      <Animated.View style={[
+        styles.sheet,
+        {
+          backgroundColor: colors.bgElevated,
+          borderColor: colors.borderStrong,
+          transform: [{ translateY: slideAnim }],
+        },
+      ]}>
+        <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
+
         <View style={styles.header}>
-          <Text style={styles.title}>Прикрепить файл</Text>
-          <TouchableOpacity onPress={onClose}><CloseIcon size={18} color={colors.textMuted} /></TouchableOpacity>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Прикрепить файл</Text>
+          <TouchableOpacity
+            onPress={onClose}
+            style={[styles.closeBtn, { backgroundColor: colors.bgInput }]}
+          >
+            <CloseIcon size={15} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
-        <View style={styles.optionsRow}>
+
+        <View style={styles.optionsGrid}>
           {options.map((opt) => (
             <TouchableOpacity
               key={opt.label}
               style={styles.option}
-              onPress={() => { onClose(); opt.onPress(); }}
+              onPress={() => { onClose(); setTimeout(opt.onPress, 100); }}
               activeOpacity={0.7}
             >
-              <View style={styles.optionIcon}><OptionIcon type={opt.icon} /></View>
-              <Text style={styles.optionLabel}>{opt.label}</Text>
+              <View style={[
+                styles.optionIcon,
+                { backgroundColor: colors.primarySubtle, borderColor: colors.primary + '30' },
+              ]}>
+                <OptionIcon type={opt.icon} color={colors.primary} />
+              </View>
+              <Text style={[styles.optionLabel, { color: colors.textSecondary }]}>
+                {opt.label}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
-        <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-          <Text style={styles.cancelText}>Отмена</Text>
+
+        <TouchableOpacity
+          style={[styles.cancelBtn, { backgroundColor: colors.bgInput, borderColor: colors.border }]}
+          onPress={onClose}
+        >
+          <Text style={[styles.cancelText, { color: colors.error }]}>Отмена</Text>
         </TouchableOpacity>
       </Animated.View>
     </Modal>
@@ -65,31 +110,46 @@ export default function AttachmentPicker({ visible, onClose, options }: Props) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.65)' },
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
   sheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
-    backgroundColor: '#141422', borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    paddingBottom: 36, paddingTop: 8, paddingHorizontal: 20,
-    borderTopWidth: 1, borderTopColor: colors.border,
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingBottom: 36, paddingTop: 10, paddingHorizontal: 20,
+    borderTopWidth: 1,
   },
   handle: {
     width: 40, height: 4, borderRadius: 2,
-    backgroundColor: colors.border, alignSelf: 'center', marginBottom: 16,
+    alignSelf: 'center', marginBottom: 18,
   },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  optionsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 8 },
-  option: { alignItems: 'center', width: 80 },
+  header: {
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', marginBottom: 24,
+  },
+  title: { fontSize: 17, fontWeight: '700' },
+  closeBtn: {
+    width: 30, height: 30, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  optionsGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginBottom: 20,
+    flexWrap: 'wrap',
+    gap: 16,
+  },
+  option: { alignItems: 'center', width: 72 },
   optionIcon: {
     width: 64, height: 64, borderRadius: 20,
-    backgroundColor: colors.bgInput, alignItems: 'center', justifyContent: 'center',
-    marginBottom: 8, borderWidth: 1, borderColor: colors.border,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 8, borderWidth: 1,
   },
-  optionLabel: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
+  optionLabel: { fontSize: 12.5, textAlign: 'center', fontWeight: '500' },
   cancelBtn: {
-    marginTop: 12, paddingVertical: 14, borderRadius: radius.md,
-    backgroundColor: colors.bgInput, alignItems: 'center',
-    borderWidth: 1, borderColor: colors.border,
+    paddingVertical: 15, borderRadius: 16,
+    alignItems: 'center', borderWidth: 1,
   },
-  cancelText: { fontSize: 16, color: colors.error, fontWeight: '600' },
+  cancelText: { fontSize: 16, fontWeight: '600' },
 });
