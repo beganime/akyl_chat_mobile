@@ -1,6 +1,6 @@
 // App.tsx
 import React, { useEffect, useState } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { View, ActivityIndicator, Text, StyleSheet, Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
@@ -9,23 +9,23 @@ import { initServerSelection } from './services/api/client';
 import { initLocalDb } from './services/localDb';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useThemeStore, useColors } from './store/themeStore';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: { retry: 2, staleTime: 1000 * 60, gcTime: 1000 * 60 * 5 },
-  },
-});
+import { useBackgroundPrefetch } from './hooks/usePrefetch';
+import { queryClient } from './services/queryClient';
+import { toastConfig } from './config/toastConfig';
 
 function AppContent() {
+  // Следим за сетью
   useNetworkStatus();
-  const { themeId } = useThemeStore();
+  // Фоновые prefetch запросы
+  useBackgroundPrefetch();
+
   const colors = useColors();
 
   return (
     <>
       <StatusBar style={colors.isDark ? 'light' : 'dark'} />
       <RootNavigator />
-      <Toast />
+      <Toast config={toastConfig} />
     </>
   );
 }
@@ -60,7 +60,7 @@ export default function App() {
   if (!ready) {
     return (
       <View style={[styles.splash, { backgroundColor: colors.bg }]}>
-        <View style={[styles.logoCircle, { backgroundColor: colors.primary }]}>
+        <View style={[styles.logoCircle, { backgroundColor: colors.primary, shadowColor: colors.primary }]}>
           <Text style={styles.logoEmoji}>💬</Text>
         </View>
         <Text style={[styles.splashTitle, { color: colors.textPrimary }]}>AkylChat</Text>
@@ -78,19 +78,14 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  splash: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-  },
+  splash: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   logoCircle: {
     width: 96, height: 96, borderRadius: 48,
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 20,
-    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3, shadowRadius: 16, elevation: 12,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 20,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35, shadowRadius: 16, elevation: 12,
   },
   logoEmoji: { fontSize: 44 },
-  splashTitle: {
-    fontSize: 36, fontWeight: '800', letterSpacing: 1,
-  },
+  splashTitle: { fontSize: 36, fontWeight: '800', letterSpacing: 1 },
   splashStatus: { marginTop: 16, fontSize: 14 },
 });

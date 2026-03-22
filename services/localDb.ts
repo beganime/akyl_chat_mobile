@@ -1,7 +1,8 @@
+// services/localDb.ts
 import { Platform } from 'react-native';
 import { Chat, Message, User } from '../types';
 
-// Заглушка для веба — все методы возвращают пустые данные
+// ─── Веб-заглушка ────────────────────────────────────────────────────────────
 const webStub = {
   getChats: (): Chat[] => [],
   saveChats: (_: Chat[]): void => {},
@@ -11,21 +12,28 @@ const webStub = {
   updateMessageStatus: (_l: string, _s: string, _st: string): void => {},
   saveUser: (_: User): void => {},
   getUserById: (_: string): User | null => null,
+  // TTL helpers (no-op на вебе)
+  getChatLastFetch: (_chatId: string): number => 0,
+  setChatLastFetch: (_chatId: string): void => {},
+  isChatFresh: (_chatId: string, _maxAgeMs?: number): boolean => false,
 };
 
-// Ленивая загрузка нативной реализации
 let _nativeImpl: typeof webStub | null = null;
 
 async function getNativeImpl() {
   if (_nativeImpl) return _nativeImpl;
+
   const { getNativeDb } = await import('../db/database');
-  const { eq, desc, and, lt } = await import('drizzle-orm');
+  const { eq, desc, and } = await import('drizzle-orm');
   const { chats, messages, users } = await import('../db/schema');
-  const { Chat, Message, User, Attachment } = await import('../types') as any;
 
   const db = getNativeDb();
 
+  // In-memory TTL store для отслеживания свежести кэша
+  const fetchTimestamps: Record<string, number> = {};
+
   _nativeImpl = {
+    // ── Чаты ──────────────────────────────────────────────────────────────────
     getChats: (): Chat[] => {
       try {
         const rows = db.select().from(chats).orderBy(desc(chats.updated_at)).all();
@@ -77,13 +85,14 @@ async function getNativeImpl() {
       }
     },
 
-    getMessages: (chatId: string, limit = 30, beforeDate?: string): Message[] => {
+    // ── Сообщения ──────────────────────────────────────────────────────────────
+    getMessages: (chatId: string, limit = 30): Message[] => {
       try {
-        const rows = db.select().from(messages).where(
-          beforeDate
-            ? and(eq(messages.chat_id, chatId), lt(messages.created_at, beforeDate))
-            : eq(messages.chat_id, chatId)
-        ).orderBy(desc(messages.created_at)).limit(limit).all();
+        const rows = db.select().from(messages)
+          .where(eq(messages.chat_id, chatId))
+          .orderBy(desc(messages.created_at))
+          .limit(limit)
+          .all();
 
         return rows.map((row: any) => {
           let attachment: any;
@@ -103,7 +112,7 @@ async function getNativeImpl() {
 
     saveMessages: (msgs: Message[]): void => {
       for (const msg of msgs) {
-        if (msg.id === '-1' || msg.id?.startsWith('__optimistic__')) continue;
+        if (!msg.id || msg.id.startsWith('__optimistic__')) continue;
         try {
           db.insert(messages).values({
             id: msg.id, local_id: msg.local_id ?? null,
@@ -120,7 +129,7 @@ async function getNativeImpl() {
     },
 
     saveMessage: (msg: Message): void => {
-      if (msg.id === '-1' || msg.id?.startsWith('__optimistic__')) return;
+      if (!msg.id || msg.id.startsWith('__optimistic__')) return;
       try {
         db.insert(messages).values({
           id: msg.id, local_id: msg.local_id ?? null,
@@ -142,6 +151,7 @@ async function getNativeImpl() {
       } catch {}
     },
 
+    // ── Пользователи ──────────────────────────────────────────────────────────
     saveUser: (user: User): void => {
       try {
         db.insert(users).values({
@@ -169,36 +179,48 @@ async function getNativeImpl() {
         };
       } catch { return null; }
     },
+
+    // ── TTL helpers ────────────────────────────────────────────────────────────
+    getChatLastFetch: (chatId: string): number => {
+      return fetchTimestamps[chatId] ?? 0;
+    },
+
+    setChatLastFetch: (chatId: string): void => {
+      fetchTimestamps[chatId] = Date.now();
+    },
+
+    // По умолчанию свежесть = 60 секунд
+    isChatFresh: (chatId: string, maxAgeMs = 60_000): boolean => {
+      const last = fetchTimestamps[chatId] ?? 0;
+      return Date.now() - last < maxAgeMs;
+    },
   };
 
   return _nativeImpl;
 }
 
-// Синхронная обёртка — для веба возвращает заглушку сразу
-// Для нативного — использует уже инициализированную реализацию
 class LocalDbProxy {
   private get impl() {
     if (Platform.OS === 'web') return webStub;
     if (_nativeImpl) return _nativeImpl;
-    // Если нативная БД ещё не готова — возвращаем заглушку
     return webStub;
   }
 
   getChats = () => this.impl.getChats();
   saveChats = (c: Chat[]) => this.impl.saveChats(c);
-  getMessages = (id: string, limit?: number, before?: string) =>
-    this.impl.getMessages(id, limit, before);
+  getMessages = (id: string, limit?: number) => this.impl.getMessages(id, limit);
   saveMessages = (m: Message[]) => this.impl.saveMessages(m);
   saveMessage = (m: Message) => this.impl.saveMessage(m);
-  updateMessageStatus = (l: string, s: string, st: string) =>
-    this.impl.updateMessageStatus(l, s, st);
+  updateMessageStatus = (l: string, s: string, st: string) => this.impl.updateMessageStatus(l, s, st);
   saveUser = (u: User) => this.impl.saveUser(u);
   getUserById = (id: string) => this.impl.getUserById(id);
+  getChatLastFetch = (id: string) => this.impl.getChatLastFetch(id);
+  setChatLastFetch = (id: string) => this.impl.setChatLastFetch(id);
+  isChatFresh = (id: string, maxAgeMs?: number) => this.impl.isChatFresh(id, maxAgeMs);
 }
 
 export const localDb = new LocalDbProxy();
 
-// Вызывается из App.tsx — инициализирует нативную БД
 export async function initLocalDb(): Promise<void> {
   if (Platform.OS === 'web') return;
   await getNativeImpl();

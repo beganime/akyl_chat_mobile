@@ -54,7 +54,6 @@ export const useThemeStore = create<ThemeState>((set) => ({
   },
 }));
 
-// Хук для удобного доступа к цветам
 export function useColors(): ThemeColors {
   return useThemeStore((s) => s.colors);
 }

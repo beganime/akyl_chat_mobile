@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
-  ScrollView, Alert, Switch, Modal,
+  ScrollView, Alert, Switch, Modal, Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore, useColors } from '../../store/themeStore';
@@ -12,6 +13,11 @@ import { MainStackParamList } from '../../navigation/MainStack';
 import apiClient from '../../services/api/client';
 import { showApiError } from '../../utils/errorHandler';
 import { toast } from '../../services/toast';
+import {
+  SettingsIcon, DeviceIcon, LogoutIcon, TrashIcon,
+  LockIcon, EyeIcon, BellIcon, StorageIcon, DownloadIcon,
+  MoonIcon, ShieldIcon, ChevronRightIcon,
+} from '../../components/common/Icons';
 
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'Settings'>;
@@ -22,8 +28,10 @@ function ComingSoonModal({ visible, onClose }: { visible: boolean; onClose: () =
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
-        <View style={[styles.modalBox, { backgroundColor: colors.bgModal, borderColor: colors.border }]}>
-          <Text style={styles.modalEmoji}>🚀</Text>
+        <View style={[styles.modalBox, { backgroundColor: colors.bgModal, borderColor: colors.borderStrong }]}>
+          <View style={[styles.modalIconWrap, { backgroundColor: colors.primarySubtle }]}>
+            <SettingsIcon size={28} color={colors.primary} />
+          </View>
           <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Скоро</Text>
           <Text style={[styles.modalSub, { color: colors.textSecondary }]}>
             Эта функция находится в разработке и появится в ближайшем обновлении.
@@ -44,13 +52,14 @@ export default function SettingsScreen({ navigation }: Props) {
   const { user, logout } = useAuthStore();
   const { themeId, setTheme } = useThemeStore();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [showComingSoon, setShowComingSoon] = useState(false);
   const [notifEnabled, setNotifEnabled] = useState(true);
 
   const handleLogout = () => {
     Alert.alert(
       'Выйти из аккаунта',
-      'Вы уверены? Вам придётся войти снова.',
+      'Вы уверены?',
       [
         { text: 'Отмена', style: 'cancel' },
         { text: 'Выйти', style: 'destructive', onPress: logout },
@@ -62,7 +71,7 @@ export default function SettingsScreen({ navigation }: Props) {
   const handleDeleteAccount = () => {
     Alert.alert(
       'Удалить аккаунт',
-      'Это действие необратимо. Ваш аккаунт будет анонимизирован.',
+      'Это действие необратимо. Аккаунт будет анонимизирован.',
       [
         { text: 'Отмена', style: 'cancel' },
         {
@@ -87,19 +96,34 @@ export default function SettingsScreen({ navigation }: Props) {
   );
 
   const SettingRow = ({
-    icon, label, value, onPress, rightEl, danger,
+    Icon,
+    label,
+    value,
+    onPress,
+    rightEl,
+    danger,
+    iconColor,
   }: {
-    icon: string; label: string; value?: string;
-    onPress?: () => void; rightEl?: React.ReactNode; danger?: boolean;
+    Icon: React.FC<any>;
+    label: string;
+    value?: string;
+    onPress?: () => void;
+    rightEl?: React.ReactNode;
+    danger?: boolean;
+    iconColor?: string;
   }) => (
     <TouchableOpacity
-      style={[styles.row, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+      style={[styles.row, { borderBottomColor: colors.separator }]}
       onPress={onPress}
-      activeOpacity={onPress ? 0.7 : 1}
-      disabled={!onPress}
+      activeOpacity={onPress ? 0.6 : 1}
+      disabled={!onPress && !rightEl}
     >
-      <View style={[styles.rowIcon, { backgroundColor: colors.bgInput }]}>
-        <Text style={styles.rowIconText}>{icon}</Text>
+      <View style={[styles.rowIcon, { backgroundColor: danger ? 'rgba(231,76,60,0.12)' : colors.primarySubtle }]}>
+        <Icon
+          size={18}
+          color={danger ? colors.error : (iconColor ?? colors.primary)}
+          strokeWidth={1.8}
+        />
       </View>
       <Text style={[styles.rowLabel, { color: danger ? colors.error : colors.textPrimary }]}>
         {label}
@@ -108,25 +132,18 @@ export default function SettingsScreen({ navigation }: Props) {
         {value && <Text style={[styles.rowValue, { color: colors.textMuted }]}>{value}</Text>}
         {rightEl}
         {onPress && !rightEl && (
-          <Text style={[styles.rowArrow, { color: colors.textMuted }]}>›</Text>
+          <ChevronRightIcon size={18} color={colors.textMuted} strokeWidth={2} />
         )}
       </View>
     </TouchableOpacity>
   );
 
-  const themeNames: Record<ThemeId, string> = {
-    'dark-orange': '🌑 Тёмная оранжевая',
-    'light-orange': '☀️ Светлая оранжевая',
-    'dark-navy': '🌌 Тёмная синяя',
-    'light-navy': '🌊 Светлая синяя',
-  };
-
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
     >
-      {/* Профиль */}
+      {/* Profile card */}
       <View style={[styles.profileCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
           <Text style={styles.avatarText}>
@@ -149,7 +166,7 @@ export default function SettingsScreen({ navigation }: Props) {
         </TouchableOpacity>
       </View>
 
-      {/* Тема */}
+      {/* Theme */}
       <SectionHeader title="ОФОРМЛЕНИЕ" />
       <View style={[styles.themeCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <Text style={[styles.themeTitle, { color: colors.textPrimary }]}>Тема приложения</Text>
@@ -163,18 +180,27 @@ export default function SettingsScreen({ navigation }: Props) {
                 key={id}
                 style={[
                   styles.themeOption,
-                  { borderColor: isActive ? colors.primary : colors.border },
+                  {
+                    borderColor: isActive ? colors.primary : colors.border,
+                    borderWidth: isActive ? 2 : 1,
+                  },
                 ]}
                 onPress={() => setTheme(id)}
                 activeOpacity={0.8}
               >
                 <View style={[styles.themePreview, { backgroundColor: bg }]}>
                   <View style={[styles.themeAccent, { backgroundColor: accent }]} />
+                  {meta.accent && meta.accent !== accent && (
+                    <View style={[styles.themeAccent2, { backgroundColor: meta.accent }]} />
+                  )}
                 </View>
-                <Text style={[styles.themeLabel, {
-                  color: isActive ? colors.primary : colors.textSecondary,
-                  fontWeight: isActive ? '700' : '400',
-                }]}>
+                <Text style={[
+                  styles.themeLabel,
+                  {
+                    color: isActive ? colors.primary : colors.textSecondary,
+                    fontWeight: isActive ? '700' : '400',
+                  },
+                ]}>
                   {meta.emoji} {meta.label}
                 </Text>
                 {isActive && (
@@ -188,11 +214,11 @@ export default function SettingsScreen({ navigation }: Props) {
         </View>
       </View>
 
-      {/* Уведомления */}
+      {/* Notifications */}
       <SectionHeader title="УВЕДОМЛЕНИЯ" />
-      <View style={[styles.section, { borderColor: colors.border }]}>
+      <View style={[styles.section, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <SettingRow
-          icon="🔔"
+          Icon={BellIcon}
           label="Push-уведомления"
           rightEl={
             <Switch
@@ -203,41 +229,36 @@ export default function SettingsScreen({ navigation }: Props) {
             />
           }
         />
-        <SettingRow icon="🔇" label="Режим «Не беспокоить»" onPress={() => setShowComingSoon(true)} />
-        <SettingRow icon="📳" label="Звуки сообщений" onPress={() => setShowComingSoon(true)} />
+        <SettingRow Icon={MoonIcon} label="Не беспокоить" onPress={() => setShowComingSoon(true)} />
       </View>
 
-      {/* Приватность */}
+      {/* Privacy */}
       <SectionHeader title="ПРИВАТНОСТЬ И БЕЗОПАСНОСТЬ" />
-      <View style={[styles.section, { borderColor: colors.border }]}>
-        <SettingRow icon="🔒" label="Двухфакторная аутентификация" onPress={() => setShowComingSoon(true)} />
-        <SettingRow icon="👁" label="Кто видит мой статус" onPress={() => setShowComingSoon(true)} />
-        <SettingRow icon="🚫" label="Заблокированные пользователи" onPress={() => setShowComingSoon(true)} />
-        <SettingRow
-          icon="📱"
-          label="Активные сеансы"
-          onPress={() => navigation.navigate('Sessions')}
-        />
+      <View style={[styles.section, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+        <SettingRow Icon={LockIcon} label="Двухфакторная аутентификация" onPress={() => setShowComingSoon(true)} />
+        <SettingRow Icon={EyeIcon} label="Кто видит мой статус" onPress={() => setShowComingSoon(true)} />
+        <SettingRow Icon={ShieldIcon} label="Заблокированные" onPress={() => setShowComingSoon(true)} />
+        <SettingRow Icon={DeviceIcon} label="Активные сеансы" onPress={() => navigation.navigate('Sessions')} />
       </View>
 
-      {/* Хранилище */}
+      {/* Storage */}
       <SectionHeader title="ДАННЫЕ И ХРАНИЛИЩЕ" />
-      <View style={[styles.section, { borderColor: colors.border }]}>
-        <SettingRow icon="💾" label="Управление кэшем" onPress={() => setShowComingSoon(true)} />
-        <SettingRow icon="📥" label="Автозагрузка медиа" onPress={() => setShowComingSoon(true)} />
+      <View style={[styles.section, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+        <SettingRow Icon={StorageIcon} label="Управление кэшем" onPress={() => setShowComingSoon(true)} />
+        <SettingRow Icon={DownloadIcon} label="Автозагрузка медиа" onPress={() => setShowComingSoon(true)} />
       </View>
 
-      {/* Аккаунт */}
+      {/* Account */}
       <SectionHeader title="АККАУНТ" />
-      <View style={[styles.section, { borderColor: colors.border }]}>
+      <View style={[styles.section, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <SettingRow
-          icon="🚪"
+          Icon={LogoutIcon}
           label="Выйти из аккаунта"
           onPress={handleLogout}
           danger
         />
         <SettingRow
-          icon="🗑️"
+          Icon={TrashIcon}
           label="Удалить аккаунт"
           onPress={handleDeleteAccount}
           danger
@@ -245,7 +266,7 @@ export default function SettingsScreen({ navigation }: Props) {
       </View>
 
       <Text style={[styles.version, { color: colors.textMuted }]}>
-        AkylChat v1.0.0
+        AkylChat v1.0.1
       </Text>
 
       <ComingSoonModal visible={showComingSoon} onClose={() => setShowComingSoon(false)} />
@@ -255,45 +276,48 @@ export default function SettingsScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { paddingBottom: 48 },
+  content: { paddingTop: 16 },
 
   profileCard: {
-    flexDirection: 'row', alignItems: 'center',
-    marginHorizontal: 16, marginTop: 16, marginBottom: 8,
-    padding: 16, borderRadius: 18, borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 16,
+    borderRadius: 20,
+    borderWidth: 1,
   },
   avatarCircle: {
     width: 52, height: 52, borderRadius: 26,
-    alignItems: 'center', justifyContent: 'center',
-    marginRight: 14,
+    alignItems: 'center', justifyContent: 'center', marginRight: 14,
   },
   avatarText: { color: '#fff', fontSize: 22, fontWeight: '800' },
   profileInfo: { flex: 1 },
-  profileName: { fontSize: 17, fontWeight: '700', marginBottom: 3 },
+  profileName: { fontSize: 17, fontWeight: '700', marginBottom: 2 },
   profileUsername: { fontSize: 14 },
   editBtn: {
-    borderWidth: 1.5, borderRadius: 10,
+    borderWidth: 1.5, borderRadius: 12,
     paddingHorizontal: 14, paddingVertical: 7,
   },
   editBtnText: { fontSize: 14, fontWeight: '600' },
 
   sectionHeader: {
-    fontSize: 11, fontWeight: '700', letterSpacing: 1,
-    marginLeft: 16, marginTop: 24, marginBottom: 8,
+    fontSize: 11, fontWeight: '700', letterSpacing: 1.2,
+    marginLeft: 20, marginTop: 24, marginBottom: 8,
   },
 
   themeCard: {
-    marginHorizontal: 16, borderRadius: 18,
+    marginHorizontal: 16, borderRadius: 20,
     padding: 16, borderWidth: 1, marginBottom: 4,
   },
   themeTitle: { fontSize: 15, fontWeight: '600', marginBottom: 14 },
   themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   themeOption: {
-    width: '47%', borderRadius: 14, borderWidth: 2,
-    overflow: 'hidden', position: 'relative',
+    width: '47%', borderRadius: 16, overflow: 'hidden', position: 'relative',
   },
-  themePreview: { height: 48, width: '100%', position: 'relative' },
-  themeAccent: { position: 'absolute', bottom: 8, right: 8, width: 20, height: 20, borderRadius: 10 },
+  themePreview: { height: 52, width: '100%', position: 'relative' },
+  themeAccent: { position: 'absolute', bottom: 8, right: 8, width: 18, height: 18, borderRadius: 9 },
+  themeAccent2: { position: 'absolute', bottom: 8, right: 30, width: 18, height: 18, borderRadius: 9 },
   themeLabel: { fontSize: 12, paddingHorizontal: 10, paddingVertical: 8, lineHeight: 16 },
   themeCheck: {
     position: 'absolute', top: 8, right: 8,
@@ -303,41 +327,42 @@ const styles = StyleSheet.create({
   themeCheckText: { color: '#fff', fontSize: 12, fontWeight: '800' },
 
   section: {
-    marginHorizontal: 16, borderRadius: 18,
+    marginHorizontal: 16, borderRadius: 20,
     overflow: 'hidden', borderWidth: 1,
   },
   row: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 14, paddingVertical: 14,
+    paddingHorizontal: 16, paddingVertical: 15,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   rowIcon: {
-    width: 36, height: 36, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center',
-    marginRight: 14,
+    width: 36, height: 36, borderRadius: 11,
+    alignItems: 'center', justifyContent: 'center', marginRight: 14,
   },
-  rowIconText: { fontSize: 18 },
   rowLabel: { flex: 1, fontSize: 16 },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowValue: { fontSize: 14 },
-  rowArrow: { fontSize: 22, marginLeft: 4 },
 
   version: { textAlign: 'center', marginTop: 32, fontSize: 13 },
 
   modalOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.6)',
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center',
   },
   modalBox: {
-    width: 300, borderRadius: 24, padding: 28,
+    width: 300, borderRadius: 28, padding: 28,
     alignItems: 'center', borderWidth: 1,
   },
-  modalEmoji: { fontSize: 48, marginBottom: 12 },
+  modalIconWrap: {
+    width: 64, height: 64, borderRadius: 20,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 16,
+  },
   modalTitle: { fontSize: 22, fontWeight: '800', marginBottom: 10 },
   modalSub: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 20 },
   modalBtn: {
-    paddingHorizontal: 32, paddingVertical: 12,
-    borderRadius: 14, width: '100%', alignItems: 'center',
+    paddingHorizontal: 32, paddingVertical: 13,
+    borderRadius: 16, width: '100%', alignItems: 'center',
   },
   modalBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

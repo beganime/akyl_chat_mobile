@@ -11,18 +11,35 @@ interface Props {
 
 function getInitials(name?: string): string {
   if (!name) return '?';
-  return name.split(' ').slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+  const parts = name.trim().split(' ').filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return (parts[0]?.[0] ?? '?').toUpperCase();
+}
+
+// Simple hash → deterministic hue for gradient
+function nameToHue(name?: string): number {
+  if (!name) return 240;
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffff;
+  return h % 360;
 }
 
 export default function Avatar({ uri, name, size = 48 }: Props) {
   const colors = useColors();
   const style = { width: size, height: size, borderRadius: size / 2 };
+
   if (uri) {
     return <Image source={{ uri }} style={[styles.image, style]} />;
   }
+
+  const hue = nameToHue(name);
+  const bgColor = colors.isDark
+    ? `hsl(${hue}, 60%, 35%)`
+    : `hsl(${hue}, 55%, 50%)`;
+
   return (
-    <View style={[styles.placeholder, style, { backgroundColor: colors.primary }]}>
-      <Text style={[styles.initials, { fontSize: size * 0.38 }]}>
+    <View style={[styles.placeholder, style, { backgroundColor: bgColor }]}>
+      <Text style={[styles.initials, { fontSize: size * 0.36 }]}>
         {getInitials(name)}
       </Text>
     </View>

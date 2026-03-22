@@ -1,8 +1,12 @@
 // components/navigation/BottomTabBar.tsx
-import React from 'react';
-import { View, TouchableOpacity, Text, StyleSheet, Platform } from 'react-native';
+import React, { useRef, useEffect } from 'react';
+import {
+  View, TouchableOpacity, Text, StyleSheet,
+  Animated, Platform,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../store/themeStore';
+import { ChatIcon, MegaphoneIcon, UserIcon } from '../common/Icons';
 
 type Tab = 'chats' | 'announcements' | 'profile';
 
@@ -11,53 +15,110 @@ interface Props {
   onTabChange: (tab: Tab) => void;
 }
 
-const TABS: Array<{ id: Tab; label: string; icon: string; activeIcon: string }> = [
-  { id: 'chats', label: 'Чаты', icon: '💬', activeIcon: '💬' },
-  { id: 'announcements', label: 'Объявления', icon: '📋', activeIcon: '📋' },
-  { id: 'profile', label: 'Профиль', icon: '👤', activeIcon: '👤' },
+interface TabConfig {
+  id: Tab;
+  label: string;
+  Icon: React.FC<{ size?: number; color?: string; strokeWidth?: number }>;
+}
+
+const TABS: TabConfig[] = [
+  { id: 'chats',         label: 'Чаты',       Icon: ChatIcon },
+  { id: 'announcements', label: 'Объявления',  Icon: MegaphoneIcon },
+  { id: 'profile',       label: 'Профиль',     Icon: UserIcon },
 ];
+
+function TabItem({
+  tab,
+  isActive,
+  onPress,
+}: {
+  tab: TabConfig;
+  isActive: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const opacityAnim = useRef(new Animated.Value(isActive ? 1 : 0)).current;
+
+  useEffect(() => {
+    Animated.spring(opacityAnim, {
+      toValue: isActive ? 1 : 0,
+      tension: 80,
+      friction: 10,
+      useNativeDriver: true,
+    }).start();
+  }, [isActive]);
+
+  const handlePress = () => {
+    Animated.sequence([
+      Animated.spring(scaleAnim, { toValue: 0.88, tension: 100, friction: 8, useNativeDriver: true }),
+      Animated.spring(scaleAnim, { toValue: 1, tension: 80, friction: 8, useNativeDriver: true }),
+    ]).start();
+    onPress();
+  };
+
+  return (
+    <TouchableOpacity
+      style={styles.tab}
+      onPress={handlePress}
+      activeOpacity={1}
+    >
+      <Animated.View style={[styles.tabInner, { transform: [{ scale: scaleAnim }] }]}>
+        {/* Active pill background */}
+        <Animated.View
+          style={[
+            styles.activePill,
+            {
+              backgroundColor: colors.primarySubtle,
+              borderColor: colors.primary + '30',
+              opacity: opacityAnim,
+            },
+          ]}
+        />
+        <tab.Icon
+          size={22}
+          color={isActive ? colors.primary : colors.tabInactive}
+          strokeWidth={isActive ? 2.2 : 1.8}
+        />
+        <Text
+          style={[
+            styles.label,
+            {
+              color: isActive ? colors.primary : colors.tabInactive,
+              fontWeight: isActive ? '700' : '500',
+            },
+          ]}
+        >
+          {tab.label}
+        </Text>
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
 
 export default function BottomTabBar({ activeTab, onTabChange }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[
-      styles.container,
-      {
-        backgroundColor: colors.tabBg,
-        borderTopColor: colors.border,
-        paddingBottom: Math.max(insets.bottom, 8),
-      }
-    ]}>
-      {TABS.map((tab) => {
-        const isActive = activeTab === tab.id;
-        return (
-          <TouchableOpacity
-            key={tab.id}
-            style={styles.tab}
-            onPress={() => onTabChange(tab.id)}
-            activeOpacity={0.7}
-          >
-            {/* Активный индикатор */}
-            {isActive && (
-              <View style={[styles.activeIndicator, { backgroundColor: colors.primary }]} />
-            )}
-            <Text style={[styles.icon, { opacity: isActive ? 1 : 0.45 }]}>
-              {tab.icon}
-            </Text>
-            <Text style={[
-              styles.label,
-              {
-                color: isActive ? colors.tabActive : colors.tabInactive,
-                fontWeight: isActive ? '700' : '400',
-              }
-            ]}>
-              {tab.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.tabBg,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, 8),
+        },
+      ]}
+    >
+      {TABS.map((tab) => (
+        <TabItem
+          key={tab.id}
+          tab={tab}
+          isActive={activeTab === tab.id}
+          onPress={() => onTabChange(tab.id)}
+        />
+      ))}
     </View>
   );
 }
@@ -66,22 +127,30 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
+    paddingTop: 6,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+  },
+  tabInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     position: 'relative',
+    minWidth: 64,
   },
-  activeIndicator: {
+  activePill: {
     position: 'absolute',
-    top: -8,
-    width: 32,
-    height: 3,
-    borderRadius: 2,
+    inset: 0,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  icon: { fontSize: 22, marginBottom: 3 },
-  label: { fontSize: 11, letterSpacing: 0.3 },
+  label: {
+    fontSize: 10.5,
+    letterSpacing: 0.2,
+    marginTop: 3,
+  },
 });

@@ -1,9 +1,11 @@
+// app/main/ChatScreen.tsx
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, FlatList, StyleSheet, KeyboardAvoidingView,
   Platform, ActivityIndicator, Text, TouchableOpacity,
   SafeAreaView, Animated,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
 import { messagesApi } from '../../services/api/messages';
@@ -15,6 +17,7 @@ import { useChatWebSocket } from '../../hooks/useChatWebSocket';
 import { storageService, UploadProgress } from '../../services/storage';
 import { useMediaPicker } from '../../hooks/useMediaPicker';
 import { localDb } from '../../services/localDb';
+import { queryClient } from '../../services/queryClient';
 import MessageBubble from '../../components/chat/MessageBubble';
 import MessageInput from '../../components/chat/MessageInput';
 import DateSeparator from '../../components/chat/DateSeparator';
@@ -22,7 +25,7 @@ import ConnectionStatus from '../../components/chat/ConnectionStatus';
 import AttachmentPicker from '../../components/chat/AttachmentPicker';
 import UploadProgressBar from '../../components/chat/UploadProgressBar';
 import { MainStackParamList } from '../../navigation/MainStack';
-import { colors } from '../../constants/theme';
+import { useColors } from '../../store/themeStore';
 
 const IS_WEB = Platform.OS === 'web';
 
@@ -42,9 +45,11 @@ type ListItem =
   | { type: 'message'; message: Message }
   | { type: 'separator'; date: string; key: string };
 
-export default function ChatScreen({ route }: Props) {
+export default function ChatScreen({ route, navigation }: Props) {
   const { chatId } = route.params;
   const { user } = useAuthStore();
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
   const { messagesByChatId, setMessages, prependMessages, addMessage, updateMessage } = useMessagesStore();
   const messages = messagesByChatId[chatId] ?? [];
 
@@ -63,7 +68,7 @@ export default function ChatScreen({ route }: Props) {
 
   const { pickFromLibrary, takePhoto, recordVideo } = useMediaPicker();
 
-  // ── WebSocket ────────────────────────────────────────────────
+  // ── WebSocket ─────────────────────────────────────────────────────────────
   const handleNewMessage = useCallback((event: WSNewMessage) => {
     const msg = event.message;
     if (msg.sender_id === user?.id) return;
@@ -87,7 +92,7 @@ export default function ChatScreen({ route }: Props) {
     onDisconnected: () => setWsConnected(false),
   });
 
-  // ── Load history ─────────────────────────────────────────────
+  // ── Load: cache-first ────────────────────────────────────────────────────
   useEffect(() => { loadInitial(); }, [chatId]);
 
   const loadInitial = async () => {
@@ -96,6 +101,7 @@ export default function ChatScreen({ route }: Props) {
     skipRef.current = 0;
     fadeAnim.setValue(0);
 
+    // 1. Мгновенно показываем кэш из SQLite
     try {
       const cached = localDb.getMessages(chatId, PAGE_SIZE);
       if (cached.length > 0) {
@@ -105,13 +111,27 @@ export default function ChatScreen({ route }: Props) {
       }
     } catch {}
 
+    // 2. Проверяем React Query кэш
+    const rqCached = queryClient.getQueryData<Message[]>(['messages', chatId]);
+    if (rqCached && localDb.isChatFresh(chatId, 30_000)) {
+      setMessages(chatId, rqCached);
+      setIsLoadingInitial(false);
+      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: !IS_WEB }).start();
+      return;
+    }
+
+    // 3. Фетчим с сервера
     try {
       const data = await messagesApi.getMessages(chatId, 0, PAGE_SIZE);
       const reversed = [...data].reverse();
       setMessages(chatId, reversed);
       skipRef.current = data.length;
       setHasMore(data.length === PAGE_SIZE);
+      // Сохраняем в оба кэша
       try { localDb.saveMessages(reversed); } catch {}
+      localDb.setChatLastFetch(chatId);
+      queryClient.setQueryData(['messages', chatId], reversed);
+
       setTimeout(() => {
         listRef.current?.scrollToEnd({ animated: false });
         Animated.timing(fadeAnim, { toValue: 1, duration: 280, useNativeDriver: !IS_WEB }).start();
@@ -136,10 +156,11 @@ export default function ChatScreen({ route }: Props) {
       skipRef.current += data.length;
       if (data.length < PAGE_SIZE) setHasMore(false);
       try { localDb.saveMessages(reversed); } catch {}
-    } catch {} finally { setIsLoadingMore(false); }
+    } catch {}
+    finally { setIsLoadingMore(false); }
   }, [chatId, isLoadingMore, hasMore, prependMessages]);
 
-  // ── Send text ────────────────────────────────────────────────
+  // ── Send text ──────────────────────────────────────────────────────────────
   const handleSendText = useCallback(async (textValue: string) => {
     if (!user) return;
     const localId = generateUUID();
@@ -159,7 +180,7 @@ export default function ChatScreen({ route }: Props) {
     }
   }, [chatId, user, sendMessage, addMessage, updateMessage]);
 
-  // ── Send attachment ──────────────────────────────────────────
+  // ── Send attachment ────────────────────────────────────────────────────────
   const handleSendAttachment = useCallback(async (uri: string, filename: string) => {
     if (!user) return;
     const localId = generateUUID();
@@ -223,7 +244,7 @@ export default function ChatScreen({ route }: Props) {
 
   if (isLoadingInitial && messages.length === 0) {
     return (
-      <View style={styles.centered}>
+      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
@@ -231,9 +252,9 @@ export default function ChatScreen({ route }: Props) {
 
   if (error && messages.length === 0) {
     return (
-      <View style={styles.centered}>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={loadInitial}>
+      <View style={[styles.centered, { backgroundColor: colors.bg }]}>
+        <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
+        <TouchableOpacity style={[styles.retryBtn, { backgroundColor: colors.primary }]} onPress={loadInitial}>
           <Text style={styles.retryText}>Повторить</Text>
         </TouchableOpacity>
       </View>
@@ -241,17 +262,14 @@ export default function ChatScreen({ route }: Props) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <ConnectionStatus isConnected={wsConnected} />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
       >
-        {/* Chat background */}
-        <View style={styles.chatBg}>
-          <View style={styles.bgOrb1} />
-          <View style={styles.bgOrb2} />
+        <View style={[styles.chatBg, { backgroundColor: colors.bg }]}>
           <Animated.View style={[styles.flex, { opacity: fadeAnim }]}>
             <FlatList
               ref={listRef}
@@ -262,11 +280,13 @@ export default function ChatScreen({ route }: Props) {
               onEndReached={loadMore}
               onEndReachedThreshold={0.2}
               showsVerticalScrollIndicator={false}
-              ListHeaderComponent={isLoadingMore ? <ActivityIndicator style={{ paddingVertical: 12 }} color={colors.primary} /> : null}
+              ListHeaderComponent={isLoadingMore
+                ? <ActivityIndicator style={{ paddingVertical: 12 }} color={colors.primary} />
+                : null}
               ListEmptyComponent={
                 <View style={styles.emptyWrap}>
-                  <Text style={styles.emptyText}>Нет сообщений</Text>
-                  <Text style={styles.emptySubtext}>Напишите первым!</Text>
+                  <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Нет сообщений</Text>
+                  <Text style={[styles.emptySubtext, { color: colors.textMuted }]}>Напишите первым!</Text>
                 </View>
               }
               onLayout={() => {
@@ -276,33 +296,35 @@ export default function ChatScreen({ route }: Props) {
           </Animated.View>
         </View>
 
-        {uploadProgress && <UploadProgressBar percent={uploadProgress.percent} filename={uploadingFilename} />}
-        <MessageInput onSendText={handleSendText} onAttachPress={() => setAttachPickerVisible(true)} disabled={!!uploadProgress} />
+        {uploadProgress && (
+          <UploadProgressBar percent={uploadProgress.percent} filename={uploadingFilename} />
+        )}
+        <MessageInput
+          onSendText={handleSendText}
+          onAttachPress={() => setAttachPickerVisible(true)}
+          disabled={!!uploadProgress}
+        />
       </KeyboardAvoidingView>
 
-      <AttachmentPicker visible={attachPickerVisible} onClose={() => setAttachPickerVisible(false)} options={attachmentOptions} />
+      <AttachmentPicker
+        visible={attachPickerVisible}
+        onClose={() => setAttachPickerVisible(false)}
+        options={attachmentOptions}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
+  container: { flex: 1 },
   flex: { flex: 1 },
-  chatBg: { flex: 1, backgroundColor: colors.bg, position: 'relative', overflow: 'hidden' },
-  bgOrb1: {
-    position: 'absolute', width: 280, height: 280, borderRadius: 140,
-    backgroundColor: 'rgba(253,122,34,0.04)', top: -60, right: -80,
-  },
-  bgOrb2: {
-    position: 'absolute', width: 200, height: 200, borderRadius: 100,
-    backgroundColor: 'rgba(91,156,246,0.03)', bottom: 100, left: -60,
-  },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, gap: 12 },
+  chatBg: { flex: 1, position: 'relative', overflow: 'hidden' },
+  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   listContent: { paddingVertical: 8, paddingBottom: 4 },
   emptyWrap: { flex: 1, alignItems: 'center', paddingTop: 100, gap: 8 },
-  emptyText: { color: colors.textSecondary, fontSize: 17, fontWeight: '600' },
-  emptySubtext: { color: colors.textMuted, fontSize: 14 },
-  errorText: { fontSize: 16, color: colors.error },
-  retryBtn: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
+  emptyText: { fontSize: 17, fontWeight: '600' },
+  emptySubtext: { fontSize: 14 },
+  errorText: { fontSize: 16 },
+  retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
   retryText: { color: '#fff', fontWeight: '600' },
 });

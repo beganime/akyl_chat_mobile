@@ -1,29 +1,27 @@
 // constants/theme.ts
-// 4 темы: dark-orange | light-orange | dark-navy | light-navy
-
 export type ThemeId = 'dark-orange' | 'light-orange' | 'dark-navy' | 'light-navy';
 
 export interface ThemeColors {
-  // Акценты
   primary: string;
   primaryDark: string;
   primaryLight: string;
   secondary: string;
+  accent: string;
 
-  // Фоны
   bg: string;
   bgCard: string;
+  bgCardSolid: string;
   bgInput: string;
   bgModal: string;
   bgElevated: string;
+  bgGlass: string;
+  bgGlassStrong: string;
 
-  // Текст
   textPrimary: string;
   textSecondary: string;
   textMuted: string;
   textInverse: string;
 
-  // Пузырьки сообщений
   bubbleOwn: string;
   bubbleOther: string;
   bubbleOwnText: string;
@@ -31,31 +29,33 @@ export interface ThemeColors {
   bubbleOwnTime: string;
   bubbleOtherTime: string;
 
-  // Разделители
   border: string;
+  borderStrong: string;
   separator: string;
 
-  // Статусы
   success: string;
+  successSubtle: string;
   error: string;
   warning: string;
   info: string;
 
-  // Онлайн
   online: string;
   offline: string;
 
-  // Навигация
   tabActive: string;
   tabInactive: string;
   tabBg: string;
 
-  // Специфичные
   headerBg: string;
   headerTint: string;
   inputPlaceholder: string;
+  primarySubtle: string;
   statusBar: 'light' | 'dark';
   isDark: boolean;
+
+  glassBlur: number;
+  shadowColor: string;
+  shadowOpacity: number;
 }
 
 const darkOrange: ThemeColors = {
@@ -63,45 +63,56 @@ const darkOrange: ThemeColors = {
   primaryDark: '#E5681A',
   primaryLight: '#FF9A52',
   secondary: '#FF6B00',
+  accent: '#FF9A52',
 
-  bg: '#0F0F0F',
-  bgCard: '#1A1A1A',
-  bgInput: '#242424',
-  bgModal: '#1C1C1C',
-  bgElevated: '#2A2A2A',
+  bg: '#0A0A0F',
+  bgCard: 'rgba(255,255,255,0.06)',
+  bgCardSolid: '#1A1A22',
+  bgInput: 'rgba(255,255,255,0.08)',
+  bgModal: 'rgba(15,15,20,0.95)',
+  bgElevated: 'rgba(255,255,255,0.10)',
+  bgGlass: 'rgba(255,255,255,0.07)',
+  bgGlassStrong: 'rgba(255,255,255,0.12)',
 
   textPrimary: '#FFFFFF',
-  textSecondary: '#AAAAAA',
-  textMuted: '#666666',
-  textInverse: '#0F0F0F',
+  textSecondary: '#B0B0C8',
+  textMuted: '#606080',
+  textInverse: '#0A0A0F',
 
   bubbleOwn: '#FD7A22',
-  bubbleOther: '#2A2A2A',
+  bubbleOther: 'rgba(255,255,255,0.09)',
   bubbleOwnText: '#FFFFFF',
   bubbleOtherText: '#FFFFFF',
   bubbleOwnTime: 'rgba(255,255,255,0.65)',
-  bubbleOtherTime: '#666666',
+  bubbleOtherTime: '#606080',
 
-  border: '#2A2A2A',
-  separator: '#1E1E1E',
+  border: 'rgba(255,255,255,0.09)',
+  borderStrong: 'rgba(255,255,255,0.16)',
+  separator: 'rgba(255,255,255,0.05)',
 
   success: '#2ECC71',
+  successSubtle: 'rgba(46,204,113,0.12)',
   error: '#E74C3C',
   warning: '#F39C12',
   info: '#3498DB',
 
   online: '#2ECC71',
-  offline: '#666666',
+  offline: '#606080',
 
   tabActive: '#FD7A22',
-  tabInactive: '#555555',
-  tabBg: '#141414',
+  tabInactive: '#44445A',
+  tabBg: 'rgba(10,10,15,0.96)',
 
-  headerBg: '#141414',
+  headerBg: 'rgba(10,10,15,0.88)',
   headerTint: '#FD7A22',
-  inputPlaceholder: '#555555',
+  inputPlaceholder: '#44445A',
+  primarySubtle: 'rgba(253,122,34,0.12)',
   statusBar: 'light',
   isDark: true,
+
+  glassBlur: 20,
+  shadowColor: '#000',
+  shadowOpacity: 0.4,
 };
 
 const lightOrange: ThemeColors = {
@@ -109,137 +120,170 @@ const lightOrange: ThemeColors = {
   primaryDark: '#E5681A',
   primaryLight: '#FF9A52',
   secondary: '#FF6B00',
+  accent: '#FF9A52',
 
-  bg: '#F5F5F5',
-  bgCard: '#FFFFFF',
-  bgInput: '#F0F0F0',
-  bgModal: '#FFFFFF',
-  bgElevated: '#EBEBEB',
+  bg: '#F0EDE8',
+  bgCard: 'rgba(255,255,255,0.72)',
+  bgCardSolid: '#FFFFFF',
+  bgInput: 'rgba(255,255,255,0.85)',
+  bgModal: 'rgba(245,242,237,0.97)',
+  bgElevated: 'rgba(255,255,255,0.90)',
+  bgGlass: 'rgba(255,255,255,0.55)',
+  bgGlassStrong: 'rgba(255,255,255,0.80)',
 
-  textPrimary: '#111111',
-  textSecondary: '#555555',
-  textMuted: '#999999',
+  textPrimary: '#1A1208',
+  textSecondary: '#5A4A30',
+  textMuted: '#A09070',
   textInverse: '#FFFFFF',
 
   bubbleOwn: '#FD7A22',
-  bubbleOther: '#FFFFFF',
+  bubbleOther: 'rgba(255,255,255,0.85)',
   bubbleOwnText: '#FFFFFF',
-  bubbleOtherText: '#111111',
+  bubbleOtherText: '#1A1208',
   bubbleOwnTime: 'rgba(255,255,255,0.75)',
-  bubbleOtherTime: '#999999',
+  bubbleOtherTime: '#A09070',
 
-  border: '#E5E5E5',
-  separator: '#EEEEEE',
+  border: 'rgba(100,70,30,0.12)',
+  borderStrong: 'rgba(100,70,30,0.22)',
+  separator: 'rgba(100,70,30,0.07)',
 
   success: '#27AE60',
+  successSubtle: 'rgba(39,174,96,0.10)',
   error: '#E74C3C',
   warning: '#F39C12',
   info: '#2980B9',
 
   online: '#27AE60',
-  offline: '#AAAAAA',
+  offline: '#A09070',
 
   tabActive: '#FD7A22',
-  tabInactive: '#AAAAAA',
-  tabBg: '#FFFFFF',
+  tabInactive: '#B09878',
+  tabBg: 'rgba(240,237,232,0.96)',
 
-  headerBg: '#FFFFFF',
+  headerBg: 'rgba(240,237,232,0.90)',
   headerTint: '#FD7A22',
-  inputPlaceholder: '#AAAAAA',
+  inputPlaceholder: '#B09878',
+  primarySubtle: 'rgba(253,122,34,0.10)',
   statusBar: 'dark',
   isDark: false,
+
+  glassBlur: 18,
+  shadowColor: '#7A5020',
+  shadowOpacity: 0.15,
 };
 
 const darkNavy: ThemeColors = {
-  primary: '#2E4BBD',
-  primaryDark: '#1A2A6C',
-  primaryLight: '#5B7FE8',
-  secondary: '#C0392B',
+  primary: '#3B5BDB',
+  primaryDark: '#2C44B0',
+  primaryLight: '#748FFC',
+  secondary: '#E03131',
+  accent: '#E03131',
 
-  bg: '#06080F',
-  bgCard: '#0E1221',
-  bgInput: '#161C30',
-  bgModal: '#111827',
-  bgElevated: '#1E2640',
+  bg: '#060810',
+  bgCard: 'rgba(255,255,255,0.055)',
+  bgCardSolid: '#0F1526',
+  bgInput: 'rgba(255,255,255,0.07)',
+  bgModal: 'rgba(6,8,16,0.96)',
+  bgElevated: 'rgba(255,255,255,0.09)',
+  bgGlass: 'rgba(59,91,219,0.08)',
+  bgGlassStrong: 'rgba(59,91,219,0.15)',
 
-  textPrimary: '#F0F4FF',
-  textSecondary: 'rgba(200,215,255,0.65)',
-  textMuted: 'rgba(180,200,255,0.35)',
-  textInverse: '#06080F',
+  textPrimary: '#E8ECFF',
+  textSecondary: 'rgba(180,196,255,0.70)',
+  textMuted: 'rgba(140,160,255,0.38)',
+  textInverse: '#060810',
 
-  bubbleOwn: '#2E4BBD',
-  bubbleOther: '#1E2640',
+  bubbleOwn: '#3B5BDB',
+  bubbleOther: 'rgba(255,255,255,0.07)',
   bubbleOwnText: '#FFFFFF',
-  bubbleOtherText: '#F0F4FF',
-  bubbleOwnTime: 'rgba(255,255,255,0.6)',
-  bubbleOtherTime: 'rgba(180,200,255,0.4)',
+  bubbleOtherText: '#E8ECFF',
+  bubbleOwnTime: 'rgba(255,255,255,0.60)',
+  bubbleOtherTime: 'rgba(140,160,255,0.45)',
 
-  border: 'rgba(255,255,255,0.08)',
-  separator: 'rgba(255,255,255,0.05)',
+  border: 'rgba(100,130,255,0.10)',
+  borderStrong: 'rgba(100,130,255,0.20)',
+  separator: 'rgba(100,130,255,0.06)',
 
   success: '#2ECC71',
-  error: '#C0392B',
-  warning: '#F39C12',
-  info: '#3498DB',
+  successSubtle: 'rgba(46,204,113,0.10)',
+  error: '#E03131',
+  warning: '#F59F00',
+  info: '#4DABF7',
 
   online: '#2ECC71',
-  offline: 'rgba(180,200,255,0.3)',
+  offline: 'rgba(140,160,255,0.32)',
 
-  tabActive: '#5B7FE8',
-  tabInactive: 'rgba(180,200,255,0.3)',
-  tabBg: 'rgba(6,8,15,0.95)',
+  tabActive: '#748FFC',
+  tabInactive: 'rgba(140,160,255,0.32)',
+  tabBg: 'rgba(6,8,16,0.96)',
 
-  headerBg: '#0E1221',
-  headerTint: '#5B7FE8',
-  inputPlaceholder: 'rgba(180,200,255,0.3)',
+  headerBg: 'rgba(6,8,16,0.90)',
+  headerTint: '#748FFC',
+  inputPlaceholder: 'rgba(140,160,255,0.32)',
+  primarySubtle: 'rgba(59,91,219,0.12)',
   statusBar: 'light',
   isDark: true,
+
+  glassBlur: 22,
+  shadowColor: '#000',
+  shadowOpacity: 0.5,
 };
 
 const lightNavy: ThemeColors = {
-  primary: '#1A2A6C',
-  primaryDark: '#0D1A4A',
-  primaryLight: '#2E4BBD',
-  secondary: '#C0392B',
+  primary: '#3B5BDB',
+  primaryDark: '#2C44B0',
+  primaryLight: '#748FFC',
+  secondary: '#E03131',
+  accent: '#E03131',
 
-  bg: '#BCC5D8',
-  bgCard: 'rgba(175,188,218,0.75)',
-  bgInput: 'rgba(255,255,255,0.8)',
-  bgModal: 'rgba(185,198,225,0.95)',
-  bgElevated: 'rgba(185,198,225,0.88)',
+  bg: '#E8ECF8',
+  bgCard: 'rgba(255,255,255,0.68)',
+  bgCardSolid: '#FFFFFF',
+  bgInput: 'rgba(255,255,255,0.80)',
+  bgModal: 'rgba(232,236,248,0.97)',
+  bgElevated: 'rgba(255,255,255,0.88)',
+  bgGlass: 'rgba(255,255,255,0.52)',
+  bgGlassStrong: 'rgba(255,255,255,0.78)',
 
-  textPrimary: '#08112A',
-  textSecondary: 'rgba(15,28,85,0.72)',
-  textMuted: 'rgba(15,28,85,0.42)',
+  textPrimary: '#0D1540',
+  textSecondary: 'rgba(20,40,120,0.68)',
+  textMuted: 'rgba(20,40,120,0.42)',
   textInverse: '#FFFFFF',
 
-  bubbleOwn: '#1A2A6C',
-  bubbleOther: 'rgba(255,255,255,0.85)',
+  bubbleOwn: '#3B5BDB',
+  bubbleOther: 'rgba(255,255,255,0.88)',
   bubbleOwnText: '#FFFFFF',
   bubbleOtherText: '#0D1540',
-  bubbleOwnTime: 'rgba(255,255,255,0.65)',
-  bubbleOtherTime: 'rgba(15,28,85,0.45)',
+  bubbleOwnTime: 'rgba(255,255,255,0.68)',
+  bubbleOtherTime: 'rgba(20,40,120,0.45)',
 
-  border: 'rgba(26,42,108,0.2)',
-  separator: 'rgba(26,42,108,0.1)',
+  border: 'rgba(30,60,160,0.12)',
+  borderStrong: 'rgba(30,60,160,0.22)',
+  separator: 'rgba(30,60,160,0.07)',
 
-  success: '#27AE60',
-  error: '#C0392B',
-  warning: '#E67E22',
-  info: '#2980B9',
+  success: '#2F9E44',
+  successSubtle: 'rgba(47,158,68,0.10)',
+  error: '#E03131',
+  warning: '#E67700',
+  info: '#1971C2',
 
-  online: '#27AE60',
-  offline: 'rgba(15,28,85,0.35)',
+  online: '#2F9E44',
+  offline: 'rgba(20,40,120,0.35)',
 
-  tabActive: '#1A2A6C',
-  tabInactive: 'rgba(15,28,85,0.3)',
-  tabBg: 'rgba(175,185,212,0.97)',
+  tabActive: '#3B5BDB',
+  tabInactive: 'rgba(20,40,120,0.32)',
+  tabBg: 'rgba(232,236,248,0.96)',
 
-  headerBg: 'rgba(175,188,218,0.95)',
-  headerTint: '#1A2A6C',
-  inputPlaceholder: 'rgba(15,28,85,0.38)',
+  headerBg: 'rgba(232,236,248,0.92)',
+  headerTint: '#3B5BDB',
+  inputPlaceholder: 'rgba(20,40,120,0.38)',
+  primarySubtle: 'rgba(59,91,219,0.10)',
   statusBar: 'dark',
   isDark: false,
+
+  glassBlur: 18,
+  shadowColor: '#1A2080',
+  shadowOpacity: 0.12,
 };
 
 export const THEMES: Record<ThemeId, ThemeColors> = {
@@ -249,14 +293,21 @@ export const THEMES: Record<ThemeId, ThemeColors> = {
   'light-navy': lightNavy,
 };
 
-export const THEME_META: Record<ThemeId, { label: string; emoji: string; preview: [string, string] }> = {
-  'dark-orange': { label: 'Тёмная оранжевая', emoji: '🌑', preview: ['#0F0F0F', '#FD7A22'] },
-  'light-orange': { label: 'Светлая оранжевая', emoji: '☀️', preview: ['#F5F5F5', '#FD7A22'] },
-  'dark-navy': { label: 'Тёмная синяя', emoji: '🌌', preview: ['#06080F', '#2E4BBD'] },
-  'light-navy': { label: 'Светлая синяя', emoji: '🌊', preview: ['#BCC5D8', '#1A2A6C'] },
+export const THEME_META: Record<ThemeId, { label: string; emoji: string; preview: [string, string]; accent: string }> = {
+  'dark-orange': { label: 'Тёмная оранжевая', emoji: '🌑', preview: ['#0A0A0F', '#FD7A22'], accent: '#FD7A22' },
+  'light-orange': { label: 'Светлая оранжевая', emoji: '☀️', preview: ['#F0EDE8', '#FD7A22'], accent: '#FD7A22' },
+  'dark-navy':    { label: 'Тёмная синяя',      emoji: '🌌', preview: ['#060810', '#3B5BDB'], accent: '#E03131' },
+  'light-navy':   { label: 'Светлая синяя',     emoji: '🌊', preview: ['#E8ECF8', '#3B5BDB'], accent: '#E03131' },
 };
 
-// Дефолтные colors для обратной совместимости — переопределяется через useTheme
+export const radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 22,
+  xxl: 32,
+};
+
 export let colors: ThemeColors = darkOrange;
 
 export function applyTheme(themeId: ThemeId) {

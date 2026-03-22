@@ -1,4 +1,5 @@
-import * as FileSystem from 'expo-file-system';
+// services/storage.ts
+import { Platform } from 'react-native';
 import apiClient from './api/client';
 import { Attachment } from '../types';
 
@@ -16,14 +17,9 @@ export interface UploadProgress {
 function getMimeType(filename: string): string {
   const ext = filename.split('.').pop()?.toLowerCase() ?? '';
   const map: Record<string, string> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    mp4: 'video/mp4',
-    mov: 'video/quicktime',
-    avi: 'video/x-msvideo',
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+    gif: 'image/gif', webp: 'image/webp',
+    mp4: 'video/mp4', mov: 'video/quicktime', avi: 'video/x-msvideo',
     pdf: 'application/pdf',
     doc: 'application/msword',
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -38,56 +34,84 @@ function getAttachmentType(filename: string): Attachment['type'] {
   return 'file';
 }
 
+// Нативная загрузка через FileSystem + fetch
+async function uploadNative(
+  uploadUrl: string,
+  fileUri: string,
+  mimeType: string,
+  onProgress?: (p: UploadProgress) => void,
+): Promise<void> {
+  // Читаем файл как base64
+  const FileSystem = await import('expo-file-system');
+  const base64 = await FileSystem.readAsStringAsync(fileUri, {
+    encoding: 'base64',
+  });
+
+  // base64 → Uint8Array → Blob
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const blob = new Blob([bytes], { type: mimeType });
+
+  onProgress?.({ loaded: 0, total: blob.size, percent: 10 });
+
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': mimeType },
+    body: blob,
+  });
+
+  onProgress?.({ loaded: blob.size, total: blob.size, percent: 100 });
+
+  if (!response.ok) {
+    throw new Error(`Upload failed: ${response.status}`);
+  }
+}
+
+// Веб-загрузка через File API
+async function uploadWeb(
+  uploadUrl: string,
+  file: File,
+  onProgress?: (p: UploadProgress) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', uploadUrl, true);
+    xhr.setRequestHeader('Content-Type', file.type);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        onProgress?.({
+          loaded: e.loaded,
+          total: e.total,
+          percent: Math.round((e.loaded / e.total) * 100),
+        });
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Upload failed: ${xhr.status}`));
+    };
+    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.send(file);
+  });
+}
+
 export const storageService = {
   getPresignedUrl: async (filename: string): Promise<PresignedUrlResponse> => {
-    const response = await apiClient.get<PresignedUrlResponse>(
-      '/storage/presigned-url',
-      { params: { filename } }
-    );
+    const response = await apiClient.get<PresignedUrlResponse>('/storage/presigned-url', {
+      params: { filename },
+    });
     return response.data;
   },
 
-  // Используем fetch + blob вместо FileSystem.createUploadTask
-  // чтобы избежать проблем с FileSystemUploadType
-  uploadToPresignedUrl: async (
-    uploadUrl: string,
-    fileUri: string,
-    mimeType: string,
-    onProgress?: (progress: UploadProgress) => void
-  ): Promise<void> => {
-    // Читаем файл как base64
-    const base64 = await FileSystem.readAsStringAsync(fileUri, {
-      encoding: 'base64',
-    });
-
-    // Конвертируем base64 -> Uint8Array -> Blob
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const blob = new Blob([bytes], { type: mimeType });
-
-    // Симулируем прогресс (fetch не даёт реального upload progress)
-    onProgress?.({ loaded: 0, total: blob.size, percent: 10 });
-
-    const response = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': mimeType },
-      body: blob,
-    });
-
-    onProgress?.({ loaded: blob.size, total: blob.size, percent: 100 });
-
-    if (!response.ok) {
-      throw new Error(`Ошибка загрузки: статус ${response.status}`);
-    }
-  },
-
   uploadFile: async (
-    fileUri: string,
+    fileUriOrFile: string | File,
     filename: string,
-    onProgress?: (progress: UploadProgress) => void
+    onProgress?: (p: UploadProgress) => void,
   ): Promise<Attachment> => {
     onProgress?.({ loaded: 0, total: 1, percent: 5 });
 
@@ -96,16 +120,32 @@ export const storageService = {
 
     onProgress?.({ loaded: 0, total: 1, percent: 15 });
 
-    await storageService.uploadToPresignedUrl(upload_url, fileUri, mimeType, (p) => {
-      // Маппим прогресс загрузки в диапазон 15–100%
-      const mapped = 15 + Math.round(p.percent * 0.85);
-      onProgress?.({ ...p, percent: mapped });
-    });
+    if (Platform.OS === 'web' && fileUriOrFile instanceof File) {
+      await uploadWeb(upload_url, fileUriOrFile, (p) => {
+        const mapped = 15 + Math.round(p.percent * 0.85);
+        onProgress?.({ ...p, percent: mapped });
+      });
+    } else {
+      await uploadNative(upload_url, fileUriOrFile as string, mimeType, (p) => {
+        const mapped = 15 + Math.round(p.percent * 0.85);
+        onProgress?.({ ...p, percent: mapped });
+      });
+    }
 
     return {
       type: getAttachmentType(filename),
       url: file_url,
       filename,
     };
+  },
+
+  // Специальный метод для загрузки аватара — возвращает просто URL строку
+  uploadAvatar: async (
+    fileUri: string,
+    filename: string,
+    onProgress?: (p: UploadProgress) => void,
+  ): Promise<string> => {
+    const attachment = await storageService.uploadFile(fileUri, filename, onProgress);
+    return attachment.url;
   },
 };
